@@ -1,7 +1,7 @@
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import sharp from 'sharp'
 import { afterEach, describe, expect, test } from 'vitest'
-import { generatePetAsset } from '../../src/main/pet-generator'
+import { generatePetAsset, generatePetPose } from '../../src/main/pet-generator'
 
 const servers: ReturnType<typeof createServer>[] = []
 
@@ -93,7 +93,7 @@ describe('pet generation', () => {
       background: 'transparent',
       output_format: 'png',
       response_format: 'b64_json',
-      size: '1K',
+      size: '1024x1024',
       watermark: false,
     })
     expect(String(body?.image)).toMatch(/^data:image\/jpeg;base64,/)
@@ -129,5 +129,33 @@ describe('pet generation', () => {
         prompt: '柔和水彩宠物',
       }),
     ).rejects.toThrow('真实透明通道')
+  })
+
+  test('accepts visible content at the edge and adds display padding', async () => {
+    const source = await transparentPng()
+    const image = await sharp(source).composite([{
+      input: { create: { width: 1, height: 1, channels: 4, background: { r: 180, g: 140, b: 110, alpha: 1 } } },
+      left: 0,
+      top: 0,
+    }]).png().toBuffer()
+    process.env.MQMZ_VOLCANO_IMAGES_URL = await endpoint((_request, response) => {
+      response.writeHead(200, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify({ data: [{ b64_json: image.toString('base64') }] }))
+    })
+    const result = await generatePetAsset({ apiKey: 'ark-test', model: 'seedream', prompt: '桌宠' })
+    expect(result.analysis.padding?.left).toBe(0)
+    expect(result.analysis.padding?.top).toBe(0)
+    const output = await sharp(result.normalized).metadata()
+    expect(output).toMatchObject({ width: 448, height: 448, hasAlpha: true })
+  })
+
+  test('rejects an entirely transparent generation result', async () => {
+    const image = await sharp({ create: { width: 1024, height: 1024, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer()
+    process.env.MQMZ_VOLCANO_IMAGES_URL = await endpoint((_request, response) => {
+      response.writeHead(200, { 'Content-Type': 'application/json' })
+      response.end(JSON.stringify({ data: [{ b64_json: image.toString('base64') }] }))
+    })
+    await expect(generatePetPose({ apiKey: 'ark-test', model: 'seedream', prompt: '桌宠' }))
+      .rejects.toThrow('没有可见内容')
   })
 })

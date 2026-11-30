@@ -1,7 +1,7 @@
 /** Ark Seedream generation for custom desktop pet poses. */
 
 import sharp from 'sharp'
-import { generateVolcanoImage } from '../shared/volcano'
+import { generateVolcanoImage, VolcanoRequestError } from '../shared/volcano'
 import {
   analyzePetImage,
   normalizePetImage,
@@ -13,7 +13,7 @@ export type PetGenerationRequest = {
   model: string
   prompt: string
   references?: Buffer[]
-  size?: '1K' | '1.5K' | '2K'
+  size?: '1024x1024' | '1K' | '1.5K' | '2K'
 }
 
 export type PetGenerationResult = {
@@ -58,23 +58,16 @@ export async function generatePetPose(
       model: request.model,
       prompt: request.prompt,
       ...(references.length ? { images: references } : {}),
-      size: request.size ?? '1K',
+      size: request.size ?? '1024x1024',
       background: 'transparent',
       outputFormat: 'png',
       responseFormat: 'b64_json',
     },
     { timeoutMs: 600_000 },
-  ).catch((error: unknown) => {
-    const message = error instanceof Error ? error.message : ''
-    if (/not activated the model/i.test(message))
-      throw new Error(
-        '火山方舟还没有开通 Doubao Seedream 5.5，请在控制台开通后重试。',
-      )
-    throw error
-  })
+  )
   const image = result.images[0]
   if (!image) throw new Error('火山方舟没有返回图片。')
-  if (image.error) throw new Error(`火山方舟生成失败：${image.error}`)
+  if (image.error) throw new VolcanoRequestError(image.errorCode, 200, image.error)
   if (!image.base64) throw new Error('火山方舟没有返回图片数据。')
   const buffer = Buffer.from(image.base64, 'base64')
   const analysis = await analyzePetImage(buffer)
@@ -82,12 +75,7 @@ export async function generatePetPose(
     throw new Error(
       '生成结果没有真实透明通道，请确认模型支持透明 PNG 图生图。',
     )
-  const padding = analysis.padding
-  if (
-    !padding ||
-    Math.min(padding.top, padding.right, padding.bottom, padding.left) < 0.02
-  )
-    throw new Error('生成图片离边缘太近，请重新生成。')
+  if (!analysis.bounds) throw new Error('生成图片没有可见内容，请重新生成。')
   return {
     buffer,
     analysis,

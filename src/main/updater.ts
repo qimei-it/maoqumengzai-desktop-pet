@@ -59,6 +59,8 @@ let startupTimer: ReturnType<typeof setTimeout> | undefined
 let retryTimer: ReturnType<typeof setTimeout> | undefined
 let quitTimer: ReturnType<typeof setTimeout> | undefined
 let unsavedReader: (() => string[]) | undefined
+let availableListener: ((version: string) => void) | undefined
+const remindedVersions = new Set<string>()
 let downloadController: AbortController | undefined
 let downloadedPath: string | undefined
 
@@ -222,6 +224,7 @@ export async function checkForUpdates(): Promise<UpdateState> {
         version: manifest.version,
         error: '新版本没有提供适用于当前系统的安装包。',
       })
+      scheduleRetry()
       return state
     }
     pending = { version: manifest.version, asset }
@@ -230,6 +233,11 @@ export async function checkForUpdates(): Promise<UpdateState> {
       version: manifest.version,
       ...(manifest.notes ? { notes: manifest.notes } : {}),
     })
+    scheduleRetry()
+    if (availableListener && !remindedVersions.has(manifest.version)) {
+      remindedVersions.add(manifest.version)
+      availableListener(manifest.version)
+    }
   } catch (error) {
     const detail = error instanceof Error ? error.message : ''
     setState({
@@ -402,12 +410,14 @@ export function initUpdater(
   onChange: () => void,
   onMessage?: (text: string) => void,
   onUnsaved?: () => string[],
+  onAvailable?: (version: string) => void,
 ): void {
   if (initialized) return
   initialized = true
   notifying = onChange
   messaging = onMessage
   unsavedReader = onUnsaved
+  availableListener = onAvailable
   if (!updatesEnabled()) {
     setState({ status: 'unavailable' })
     return

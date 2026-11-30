@@ -20,6 +20,7 @@ import {
   Tray,
 } from 'electron'
 import type { IpcMainEvent, IpcMainInvokeEvent } from 'electron'
+import { isPetPhotoFilename, maxPetPhotos, petPhotoExtensions } from '../shared/pet-photo'
 import {
   copyFile,
   cp,
@@ -38,6 +39,7 @@ import {
 import { existsSync, mkdirSync } from 'node:fs'
 import { execFile } from 'node:child_process'
 import { homedir, tmpdir } from 'node:os'
+import { defaultPetAddress } from '../shared/pet-address'
 import { basename, delimiter, dirname, extname, isAbsolute, join, relative, resolve } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createHash, randomUUID } from 'node:crypto'
@@ -124,12 +126,14 @@ import {
 import {
   generatePetPose,
 } from './pet-generator'
-import { normalizePetImage } from './pet-image'
+import { normalizePetImageSet } from './pet-image'
 import {
+  defaultPetStyleId,
   getPetStyle,
   petPoseIds,
   resolvePetStyleState,
   type PetPoseId,
+  type PetStyleId,
 } from '../shared/pet-style'
 import { isPetSpecies, type PetSpecies } from '../shared/pet-species'
 import { appSourceUrl, appUserAgent } from '../shared/app-version'
@@ -448,6 +452,12 @@ import {
 } from '../shared/settings'
 import { createArchive, extractArchive } from './archive-zip'
 import {
+  builtinPetById,
+  builtinPetDefinitions,
+  defaultBuiltinPet,
+  type BuiltinPetDefinition,
+} from '../shared/pet-builtins'
+import {
   bundledFfmpegPath,
   extractFfmpegBundle,
   smokeTestFfmpeg,
@@ -670,19 +680,25 @@ let lastPetPokeAt = 0
  */
 function activePetProfile(): AgentPetProfile {
   if (activePet) {
+    const builtin = builtinPetById(activePet.id)
     return {
       id: activePet.id,
       name: activePet.name || settings.petName || '麻薯',
+      address: activePet.address ?? defaultPetAddress,
       ...(activePet.species ? { species: activePet.species } : {}),
+      ...(builtin ? { description: builtin.description } : {}),
       ...(activePet.prompt ? { prompt: activePet.prompt } : {}),
-      personality: '黏人、温和，喜欢待在主人身边',
+      personality: builtin?.personality ?? '黏人、温和，喜欢待在主人身边',
     }
   }
   return {
     id: 'ragdoll',
-    name: settings.petName || '麻薯',
-    species: '布偶猫',
-    personality: '黏人、温和，喜欢待在主人身边',
+    name: settings.defaultPetName || '麻薯',
+    address: settings.defaultPetAddress,
+    species: defaultBuiltinPet.species,
+    description: defaultBuiltinPet.description,
+    ...(settings.defaultPetPrompt ? { prompt: settings.defaultPetPrompt } : {}),
+    personality: defaultBuiltinPet.personality,
   }
 }
 let clipboardTimer: ReturnType<typeof setInterval> | undefined
@@ -843,6 +859,22 @@ let volcanoModelsToken = 0
 let volcanoModelsFetchedAt = 0
 let activePet: PetRecord | undefined
 let activePetAssets: SavedPetAssets | undefined
+function builtinPetRecord(item: BuiltinPetDefinition): PetRecord {
+  return petRecordFor(
+    item.id,
+    settings[item.nameKey],
+    getPetStyle(item.styleId),
+    'doubao-seedream-5-5-261028',
+    1,
+    item.species,
+    settings[item.promptKey],
+    settings[item.addressKey],
+  )
+}
+function builtinAssets(record: PetRecord): SavedPetAssets {
+  const root = app.isPackaged ? join(process.resourcesPath, 'pet') : join(app.getAppPath(), 'resources', 'pet')
+  return registerPetAssets(root, record)
+}
 let petNames: string[] = []
 let petCards: PetCard[] = []
 type PetDraftPhoto = { id: string; name: string; path: string; url: string }
@@ -857,11 +889,14 @@ type PetDraft = {
   id: string
   directory: string
   name: string
+  address: string
   species: PetSpecies | ''
+  styleId: PetStyleId
   prompt: string
   model?: string
-  step: 'edit' | 'generating' | 'preview'
+  step: 'edit' | 'generating' | 'base-preview' | 'preview'
   photos: PetDraftPhoto[]
+  photoImport: Promise<void>
   poses: PetDraftPose[]
   running: boolean
   cancelled: boolean
@@ -1559,7 +1594,7 @@ let belly: StoredBellyEntry[] = []
 let received: ReceivedBatch | undefined
 let receiveToken = 0
 
-/** On-disk belly record; absolute paths never enter snapshots or logs. */
+/** 丢掉的文件的本地记录；绝对路径不进入状态快照或日志。 */
 type StoredBellyEntry = BellyEntry & {
   originalPath: string
   storedPath: string
@@ -1662,6 +1697,7 @@ function snapshot(): Snapshot {
       arch: process.arch,
       electron: process.versions.electron,
       version: app.getVersion(),
+      ...(windowVisible(settingsWindow) ? { homeDir: homedir() } : {}),
     },
     updater: updateSnapshot(),
     unsaved: unsavedScopes(),
@@ -2110,13 +2146,15 @@ async function restoreBackup(snapshotId?: string): Promise<void> {
   }, 400)
 }
 function currentPetNames(): string[] {
-  const names = [...petNames]
-  if (!activePet) names.push(settings.petName)
+  const names = [
+    ...petNames,
+    ...builtinPetDefinitions.map((item) => settings[item.nameKey]),
+  ]
   return [...new Set(names)]
 }
 /** Pose labels follow the chosen species, so the wizard names each frame correctly. */
 function syncPetDraftPoseLabels(draft: PetDraft): void {
-  const style = getPetStyle()
+  const style = getPetStyle(draft.styleId)
   for (const pose of draft.poses) {
     const state = resolvePetStyleState(style, pose.id, draft.species)
     if (state) pose.label = state.label
@@ -2135,7 +2173,9 @@ function petCreateState(): PetCreateState {
     open: Boolean(petDraft),
     step: petDraft?.step ?? 'edit',
     name: petDraft?.name ?? '',
+    address: petDraft?.address ?? defaultPetAddress,
     species: petDraft?.species ?? '',
+    styleId: petDraft?.styleId ?? defaultPetStyleId,
     prompt: petDraft?.prompt ?? '',
     photos:
       petDraft?.photos.map(({ id, name, url }) => ({ id, name, url })) ?? [],
@@ -2226,7 +2266,7 @@ async function buildAiContext(): Promise<string> {
 }
 function aiSystemPrompt(context: string): string {
   return [
-    '你是“毛趣萌仔”桌面宠物里的智能助手。回答简洁、直接、友好，默认使用中文。',
+    '你是“毛趣萌仔”桌宠里的智能助手。回答简洁、直接、友好，默认使用中文。',
     '优先依据用户拖入的文件回答；不确定就说明不知道，不要编造。',
     context,
   ]
@@ -2659,10 +2699,13 @@ async function openPetCreate(): Promise<void> {
     id,
     directory,
     name: '',
+    address: defaultPetAddress,
     species: '',
+    styleId: defaultPetStyleId,
     prompt: '',
     step: 'edit',
     photos: [],
+    photoImport: Promise.resolve(),
     poses: style.states.map((state) => ({
       id: state.id,
       label: resolvePetStyleState(style, state.id, '')?.label ?? state.id,
@@ -2679,7 +2722,7 @@ async function pickPetPhotos(): Promise<void> {
   const draft = petDraft
   if (!draft) throw new Error('请先打开新建桌宠。')
   if (draft.running) throw new Error('正在生成，请稍候。')
-  const remaining = 4 - draft.photos.length
+  const remaining = maxPetPhotos - draft.photos.length
   if (remaining <= 0) throw new Error('最多添加 4 张照片。')
   const result = await dialog.showOpenDialog(settingsWindow ?? pet, {
     title: '选择宠物照片',
@@ -2687,13 +2730,40 @@ async function pickPetPhotos(): Promise<void> {
     filters: [
       {
         name: '图片',
-        extensions: ['png', 'jpg', 'jpeg', 'webp', 'heic', 'heif'],
+        extensions: petPhotoExtensions,
       },
     ],
   })
   if (result.canceled) return
+  await addPetPhotos(result.filePaths, draft)
+}
+
+function addPetPhotos(paths: string[], draft = petDraft): Promise<void> {
+  if (!draft) return Promise.reject(new Error('请先打开新建桌宠'))
+  const operation = draft.photoImport.then(() => importPetPhotos(draft, paths))
+  // Serialize dialog and drop imports so concurrent gestures cannot exceed four.
+  draft.photoImport = operation.catch(() => {})
+  return operation
+}
+
+async function importPetPhotos(draft: PetDraft, paths: string[]): Promise<void> {
+  if (petDraft !== draft) return
+  if (draft.running || draft.step !== 'edit') throw new Error('请返回编辑后再添加参考图')
+  const remaining = maxPetPhotos - draft.photos.length
+  if (remaining <= 0) {
+    draft.error = '参考照片已满4张'
+    broadcast()
+    return
+  }
+  const selected = paths.filter(isPetPhotoFilename).slice(0, remaining)
+  if (!selected.length) {
+    draft.error = '请拖入图片文件'
+    broadcast()
+    return
+  }
   const failures: string[] = []
-  for (const path of result.filePaths.slice(0, remaining)) {
+  for (const path of selected) {
+    if (petDraft !== draft) return
     try {
       const info = await stat(path)
       if (!info.isFile()) continue
@@ -2709,6 +2779,7 @@ async function pickPetPhotos(): Promise<void> {
         .jpeg({ quality: 90 })
         .toBuffer()
       const photoId = randomUUID()
+      if (petDraft !== draft) return
       const destination = join(draft.directory, 'photos', `${photoId}.jpg`)
       await writeFile(destination, jpeg)
       const key = `pet-photo-${photoId}`
@@ -2723,6 +2794,7 @@ async function pickPetPhotos(): Promise<void> {
       failures.push(basename(path))
     }
   }
+  if (petDraft !== draft) return
   draft.error = failures.length
     ? `无法读取：${failures.join('、')}`
     : undefined
@@ -2781,7 +2853,7 @@ async function generateDraftPose(
   id: PetPoseId,
   token: number,
 ): Promise<void> {
-  const style = getPetStyle()
+  const style = getPetStyle(draft.styleId)
   const state = resolvePetStyleState(style, id, draft.species)
   const pose = draft.poses.find((item) => item.id === id)
   if (!state || !pose) throw new Error('未知的桌宠状态。')
@@ -2802,19 +2874,26 @@ async function generateDraftPose(
     throw new Error(
       `生成图片尺寸为 ${result.analysis.width}×${result.analysis.height}，应为 1024×1024。`,
     )
-  const normalized = await normalizePetImage(result.buffer)
-  if (token !== draft.runToken || draft.cancelled) return
   const rawPath = join(draft.directory, 'source', `${id}.png`)
-  const assetPath = join(draft.directory, `${id}.png`)
   await mkdir(dirname(rawPath), { recursive: true })
   await writeFile(rawPath, result.buffer)
-  await writeFile(assetPath, normalized.buffer)
-  const key = `pet-draft-${draft.id}-${id}`
-  registerMediaPath(key, assetPath)
+  const completed = draft.poses.filter(item => item.id === id || item.status === 'done')
+  const ordered = [...completed].sort((a, b) => Number(b.id === 'base') - Number(a.id === 'base'))
+  const originals = await Promise.all(ordered.map(item =>
+    item.id === id ? result.buffer : readFile(join(draft.directory, 'source', `${item.id}.png`)),
+  ))
+  const normalized = await normalizePetImageSet(originals)
+  if (token !== draft.runToken || draft.cancelled) return
+  await Promise.all(ordered.map(async (item, index) => {
+    const path = join(draft.directory, `${item.id}.png`)
+    await writeFile(path, normalized[index]!.buffer)
+    const key = `pet-draft-${draft.id}-${item.id}`
+    registerMediaPath(key, path)
+    item.url = `${mediaUrl(key)}?v=${token}-${id}`
+  }))
   draft.model = result.model ?? draft.model
   pose.status = 'done'
   pose.error = undefined
-  pose.url = mediaUrl(key)
   broadcast()
 }
 
@@ -2859,7 +2938,8 @@ async function runPetDraft(
     if (token === draft.runToken) {
       draft.running = false
       const complete = draft.poses.every((pose) => pose.status === 'done')
-      draft.step = complete ? 'preview' : 'generating'
+      const baseOnly = only?.length === 1 && only[0] === 'base'
+      draft.step = complete ? 'preview' : baseOnly && draft.poses.find(pose => pose.id === 'base')?.status === 'done' ? 'base-preview' : 'generating'
       if (complete) draft.error = undefined
       broadcast()
     }
@@ -2870,10 +2950,15 @@ async function startPetCreate(
   name: string,
   species: PetSpecies,
   prompt: string,
+  address: string,
+  styleId: PetStyleId,
 ): Promise<void> {
   const draft = petDraft
   if (!draft) throw new Error('请先打开新建桌宠。')
+  await draft.photoImport
+  if (petDraft !== draft) return
   if (draft.running) return
+  if (draft.step === 'base-preview') throw new Error('请先确认基础形象。')
   if (!volcanoKey) throw new Error('请先在设置中添加火山方舟 API Key。')
   if (!draft.photos.length) throw new Error('请先添加至少一张宠物照片。')
   const trimmed = name.trim()
@@ -2882,30 +2967,50 @@ async function startPetCreate(
   if (petNameConflict(trimmed, currentPetNames()))
     throw new Error(petNameConflictError)
   draft.name = trimmed
+  draft.address = address
   draft.species = species
   draft.prompt = normalizePetPrompt(prompt)
   syncPetDraftPoseLabels(draft)
-  const remaining = draft.poses.filter((pose) => pose.status !== 'done')
+  const styleChanged = draft.styleId !== styleId
+  const remaining = styleChanged ? draft.poses : draft.poses.filter((pose) => pose.status !== 'done')
   if (!remaining.length) {
     draft.step = 'preview'
     broadcast()
     return
   }
-  const needsBase = draft.poses.some(
+  const needsBase = styleChanged || draft.poses.some(
     (pose) => pose.id === 'base' && pose.status !== 'done',
   )
   const choice = await dialog.showMessageBox(settingsWindow ?? pet, {
     type: 'question',
     title: needsBase ? '生成桌宠形象' : '继续生成桌宠形象',
-    message: `将生成 ${remaining.length} 个状态，会消耗火山方舟额度。`,
-    detail: '完成后可以先预览，确认保存后才会切换桌宠。',
+    message: needsBase ? '将先生成基础形象，会消耗火山方舟额度。' : `将生成 ${remaining.length} 个状态，会消耗火山方舟额度。`,
+    detail: needsBase ? '确认基础形象后再生成其他状态。' : '完成后可以预览，确认保存后才会切换桌宠。',
     buttons: ['取消', '开始生成'],
     defaultId: 1,
     cancelId: 0,
     noLink: true,
   })
   if (choice.response !== 1) return
-  await runPetDraft(draft)
+  if (styleChanged) await clearPetDraftOutputs(draft)
+  draft.styleId = styleId
+  syncPetDraftPoseLabels(draft)
+  await runPetDraft(draft, needsBase ? ['base'] : undefined)
+}
+
+async function confirmPetBase(): Promise<void> {
+  const draft = petDraft
+  if (!draft || draft.running || draft.step !== 'base-preview' || draft.poses.find(pose => pose.id === 'base')?.status !== 'done')
+    throw new Error('请先生成基础形象。')
+  const remaining = draft.poses.filter(pose => pose.id !== 'base' && pose.status !== 'done')
+  const choice = await dialog.showMessageBox(settingsWindow ?? pet, {
+    type: 'question', title: '生成其他状态',
+    message: `将生成 ${remaining.length} 个状态，会消耗火山方舟额度。`,
+    detail: '其余状态将以已确认的基础形象为参考。',
+    buttons: ['取消', '开始生成'], defaultId: 1, cancelId: 0, noLink: true,
+  })
+  if (choice.response !== 1 || petDraft !== draft || draft.step !== 'base-preview') return
+  await runPetDraft(draft, remaining.map(pose => pose.id))
 }
 
 async function retryPetPose(poseId: PetPoseId): Promise<void> {
@@ -2969,6 +3074,7 @@ async function closePetCreate(): Promise<void> {
   draft.cancelled = true
   petDraft = undefined
   broadcast()
+  await draft.photoImport
   await rm(draft.directory, { recursive: true, force: true }).catch(() => {})
 }
 
@@ -2983,15 +3089,16 @@ async function savePetCreate(): Promise<void> {
   if (petNameConflict(draft.name, currentPetNames()))
     throw new Error(petNameConflictError)
   const root = petsRoot(dataRoot)
-  const style = getPetStyle()
+  const style = getPetStyle(draft.styleId)
   const record = petRecordFor(
     draft.id,
     draft.name.trim(),
     style,
-    draft.model ?? getPetStyle().source.model,
+    draft.model ?? style.source.model,
     Date.now(),
     draft.species,
     draft.prompt,
+    draft.address,
   )
   await rm(join(draft.directory, 'photos'), { recursive: true, force: true })
   await writeFile(
@@ -3012,14 +3119,26 @@ async function savePetCreate(): Promise<void> {
   ]
   petDraft = undefined
   await updateSettings({ petId: record.id, petName: record.name }, false)
+  await refreshPetCards()
   broadcast()
   showToast('桌宠已切换')
 }
 
 async function savePetPrompt(prompt: string): Promise<void> {
   const pet = activePet
-  if (!pet) throw new Error('默认桌宠没有可编辑的提示词。')
   const next = normalizePetPrompt(prompt)
+  if (!pet) {
+    await updateSettings({ defaultPetPrompt: next }, false)
+    return
+  }
+  const builtin = builtinPetById(pet.id)
+  if (builtin) {
+    await updateSettings({ [builtin.promptKey]: next }, false)
+    activePet = builtinPetRecord(builtin)
+    activePetAssets = builtinAssets(activePet)
+    broadcast()
+    return
+  }
   const updated: PetRecord = { ...pet }
   if (next) updated.prompt = next
   else delete updated.prompt
@@ -3032,11 +3151,40 @@ async function savePetPrompt(prompt: string): Promise<void> {
   broadcast()
 }
 
-/** Every pet the profile page can list: the built-in cat plus saved records. */
+async function savePetAddress(address: string): Promise<void> {
+  if (!activePet) {
+    await updateSettings({ defaultPetAddress: address }, false)
+    return
+  }
+  const builtin = builtinPetById(activePet.id)
+  if (builtin) {
+    await updateSettings({ [builtin.addressKey]: address }, false)
+    activePet = builtinPetRecord(builtin)
+    activePetAssets = builtinAssets(activePet)
+    broadcast()
+    return
+  }
+  const updated = { ...activePet, address }
+  await writeFile(join(petsRoot(dataRoot), activePet.id, 'pet.json'), JSON.stringify(updated, null, 2))
+  activePet = updated
+  activePetAssets = registerPetAssets(petsRoot(dataRoot), updated)
+  broadcast()
+}
+
+/** Every pet the profile page can list: bundled pets plus saved records. */
 async function refreshPetCards(): Promise<void> {
-  const records = await listPetRecords(petsRoot(dataRoot))
+  const records = (await listPetRecords(petsRoot(dataRoot))).filter(record => !builtinPetById(record.id))
+  petNames = records.map((record) => record.name)
   petCards = [
-    { id: 'default', name: '麻薯', active: !activePet },
+    { id: 'default', name: settings.defaultPetName, active: !activePet, builtin: true },
+    ...builtinPetDefinitions.filter(item => item.id !== 'default').map((item) => ({
+      id: item.id,
+      name: settings[item.nameKey],
+      species: item.species,
+      cover: builtinAssets(builtinPetRecord(item)).poses.base,
+      active: activePet?.id === item.id,
+      builtin: true,
+    })),
     ...records.map((record) => {
       const assets = registerPetAssets(petsRoot(dataRoot), record)
       return {
@@ -3055,6 +3203,17 @@ async function selectPet(id: string): Promise<void> {
     await useDefaultPet()
     return
   }
+  const builtin = builtinPetById(id)
+  if (builtin) {
+    const record = builtinPetRecord(builtin)
+    await updateSettings({ petId: record.id, petName: record.name }, false)
+    activePet = record
+    activePetAssets = builtinAssets(record)
+    await refreshPetCards()
+    broadcast()
+    showToast('桌宠已切换')
+    return
+  }
   const record = await loadPetRecord(petsRoot(dataRoot), id)
   if (!record) throw new Error('桌宠不存在。')
   activePet = record
@@ -3065,10 +3224,33 @@ async function selectPet(id: string): Promise<void> {
   showToast('桌宠已切换')
 }
 
+async function deletePet(id: string): Promise<void> {
+  if (builtinPetById(id)) throw new Error('内置桌宠不能删除。')
+  const record = await loadPetRecord(petsRoot(dataRoot), id)
+  if (!record) throw new Error('桌宠不存在。')
+  const active = activePet?.id === id
+  const choice = await dialog.showMessageBox(settingsWindow ?? pet, {
+    type: 'warning',
+    title: '删除桌宠',
+    message: `确定删除“${record.name}”吗？`,
+    detail: active ? '删除后将切换至默认桌宠。桌宠形象和档案将被删除，无法撤销。' : '桌宠形象和档案将被删除，无法撤销。',
+    buttons: ['取消', '删除'],
+    defaultId: 0,
+    cancelId: 0,
+    noLink: true,
+  })
+  if (choice.response !== 1) return
+  if (activePet?.id === id) await useDefaultPet()
+  await rm(join(petsRoot(dataRoot), record.id), { recursive: true, force: true })
+  await refreshPetCards()
+  broadcast()
+  showToast(`桌宠“${record.name}”已删除`)
+}
+
 async function useDefaultPet(): Promise<void> {
   activePet = undefined
   activePetAssets = undefined
-  await updateSettings({ petId: '', petName: '麻薯' }, false)
+  await updateSettings({ petId: '', petName: settings.defaultPetName }, false)
   await refreshPetCards()
   broadcast()
   showToast('已恢复默认形象')
@@ -4279,6 +4461,27 @@ function settingsState(): SettingsState {
   return {
     petId: settings.petId,
     petName: settings.petName,
+    defaultPetName: settings.defaultPetName,
+    defaultPetAddress: settings.defaultPetAddress,
+    defaultPetPrompt: settings.defaultPetPrompt,
+    caramelName: settings.caramelName,
+    caramelAddress: settings.caramelAddress,
+    caramelPrompt: settings.caramelPrompt,
+    xiaokeName: settings.xiaokeName,
+    xiaokeAddress: settings.xiaokeAddress,
+    xiaokePrompt: settings.xiaokePrompt,
+    bigfishName: settings.bigfishName,
+    bigfishAddress: settings.bigfishAddress,
+    bigfishPrompt: settings.bigfishPrompt,
+    hajimiName: settings.hajimiName,
+    hajimiAddress: settings.hajimiAddress,
+    hajimiPrompt: settings.hajimiPrompt,
+    longniangName: settings.longniangName,
+    longniangAddress: settings.longniangAddress,
+    longniangPrompt: settings.longniangPrompt,
+    xiaogeName: settings.xiaogeName,
+    xiaogeAddress: settings.xiaogeAddress,
+    xiaogePrompt: settings.xiaogePrompt,
     theme: settings.theme,
     scale: settings.scale,
     launchAtLogin: settings.launchAtLogin,
@@ -6894,12 +7097,7 @@ async function updateSettings(
   if (patch.musicAiEnabled === true && !resolveMusicAiModel())
     throw new Error('请先在设置中配置一个文本模型。')
   if (syncPetName && patch.petName) {
-    const others = activePet
-      ? petNames.filter(
-          (name) =>
-            normalizePetName(name) !== normalizePetName(settings.petName),
-        )
-      : petNames
+    const others = petCards.filter(card => card.id !== (activePet?.id ?? 'default')).map(card => card.name)
     if (petNameConflict(patch.petName, others))
       throw new Error(petNameConflictError)
   }
@@ -6907,6 +7105,12 @@ async function updateSettings(
   const scaleChanged = patch.scale !== undefined && patch.scale !== settings.scale
   if (scaleChanged) setPetScale(patch.scale!)
   settings = { ...settings, ...patch }
+  if (syncPetName && patch.petName && !activePet)
+    settings.defaultPetName = settings.petName
+  const renamedBuiltin = syncPetName && patch.petName
+    ? builtinPetById(activePet?.id ?? 'default')
+    : undefined
+  if (renamedBuiltin) settings[renamedBuiltin.nameKey] = settings.petName
   try {
     await saveSettingsFile(settingsPath, settings)
   } catch (error) {
@@ -6925,7 +7129,10 @@ async function updateSettings(
     await refreshScreenshotFolders()
     broadcast()
   }
-  if (syncPetName && patch.petName && activePet) {
+  if (renamedBuiltin && activePet) {
+    activePet = builtinPetRecord(renamedBuiltin)
+    activePetAssets = builtinAssets(activePet)
+  } else if (syncPetName && patch.petName && activePet) {
     const updated = { ...activePet, name: settings.petName }
     await writeFile(
       join(petsRoot(dataRoot), activePet.id, 'pet.json'),
@@ -6940,6 +7147,7 @@ async function updateSettings(
     if (activePetAssets)
       activePetAssets = { ...activePetAssets, name: updated.name }
   }
+  if (syncPetName && patch.petName) await refreshPetCards()
   if (!settings.statusBubbles) hideToast()
   if (!settings.musicBubbles) hideBubble()
   if (patch.musicAiEnabled !== undefined) {
@@ -7121,9 +7329,22 @@ function reminderText(kind: ReminderKind, vars: ReminderVars = {}): string {
     recent,
   )
   lastReminderLines[kind] = [...recent, line].slice(-3)
-  return line
+  return line.replace(/^主人，/, `${activePet ? (activePet.address ?? defaultPetAddress) : settings.defaultPetAddress}，`)
 }
-function notifyFocus(title: string, body: string, action?: ToastAction): void {
+function notifyUpdateAvailable(version: string): void {
+  const body = `发现新版本 v${version}，点击查看更新`
+  if (Notification.isSupported()) {
+    const notification = new Notification({ title: '毛趣萌仔有更新', body })
+    notification.on('click', () => {
+      hideToast()
+      settingsSection = 'about'
+      openSettings()
+    })
+    notification.show()
+  }
+  showToast(body, undefined, { type: 'update' })
+}
+function notifyFocus(title: string, body: string, action?: Extract<ToastAction, { type: 'todo' }>): void {
   addEvent(`${title}：${body}`)
   if (Notification.isSupported()) {
     const notification = new Notification({ title, body, silent: false })
@@ -8109,7 +8330,7 @@ function positionWater(): void {
   waterWindow.setBounds(fitToDisplays({ x, y, width, height }, [a]))
 }
 function profileWindowHeight(): number {
-  return activePet ? 620 : 490
+  return 580
 }
 function positionProfile(): void {
   if (!profileWindow || profileWindow.isDestroyed()) return
@@ -9078,7 +9299,7 @@ function schedulePocketBlurHide(): void {
  * while the ring is drawn would clip the slices at the window edge.
  */
 function openWheelWindow(): void {
-  if (shuttingDown || wheelOpen || pet.isDestroyed()) return
+  if (shuttingDown || drag || wheelOpen || pet.isDestroyed()) return
   baseBounds = pet.getBounds()
   wheelOpen = true
   wheelOutsideSince = 0
@@ -9154,12 +9375,23 @@ async function restoreBelly(): Promise<void> {
       ...entry,
       kind: entry.kind ?? 'file',
     }))
+    let sizeChanged = false
+    for (const entry of belly) {
+      const size = entry.kind === 'folder'
+        ? await directoryBytes(entry.storedPath)
+        : await stat(entry.storedPath).then((info) => info.size).catch(() => entry.size)
+      if (size !== entry.size) {
+        entry.size = size
+        sizeChanged = true
+      }
+    }
+    if (sizeChanged) await saveBelly()
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT')
       addEvent('桌宠回收区索引读取失败；已保留原有文件。')
   }
 }
-/** Expired meals are removed from disk on launch; the pet never keeps them forever. */
+/** 启动时清理丢掉的到期文件，不会无限期保留。 */
 async function purgeBelly(): Promise<number> {
   const now = Date.now()
   const kept: StoredBellyEntry[] = []
@@ -10636,7 +10868,7 @@ type InspectedEntry = {
 type InspectOutcome =
   | { ok: true; entry: InspectedEntry }
   | { ok: false; name: string; folder: boolean }
-/** Drops accept folders for archiving and eating; symlinks are always skipped. */
+/** 拖入的文件夹可用于打包归档和丢掉；始终跳过符号链接。 */
 async function inspectEntry(path: string): Promise<InspectOutcome> {
   const name = basename(path)
   if (!isAbsolute(path)) return { ok: false, name, folder: false }
@@ -10788,7 +11020,7 @@ async function eatFiles(
       path: folder.path,
     })
   }
-  if (!targets.length) throw new Error('没有可吃掉的文件。')
+  if (!targets.length) throw new Error('没有可丢掉的文件。')
   await mkdir(bellyDirectory, { recursive: true, mode: 0o700 })
   const moved: StoredBellyEntry[] = []
   try {
@@ -10808,6 +11040,9 @@ async function eatFiles(
         originalPath: target.path,
         storedPath,
       })
+      moved[moved.length - 1]!.size = target.kind === 'folder'
+        ? await directoryBytes(storedPath)
+        : (await stat(storedPath)).size
     }
   } catch (error) {
     // Put back everything that already moved so a partial batch is never lost.
@@ -10822,7 +11057,7 @@ async function eatFiles(
   await saveBelly()
   await saveShelf()
   refreshPocketLayout()
-  addEvent(`已吃掉 ${moved.length} 项；7 天内可在置物架取回。`)
+  addEvent(`已丢掉 ${moved.length} 项；7 天内可在置物架取回。`)
 }
 async function restoreEaten(entryId: string): Promise<void> {
   const entry = belly.find((candidate) => candidate.id === entryId)
@@ -11064,10 +11299,16 @@ function setupIpc(): void {
       throw new Error('仅智能体窗口可以添加附件。')
     return addAgentAttachmentPaths(pathsSchema.parse(payload))
   })
+  handle(channels.petPhotos, 'either', async (event, payload) => {
+    if (BrowserWindow.fromWebContents(event.sender) !== settingsWindow)
+      throw new Error('仅新建桌宠窗口可以添加参考图')
+    await addPetPhotos(pathsSchema.max(maxPetPhotos).parse(payload))
+    return snapshot()
+  })
   handle(channels.agentOpenWithFiles, 'either', async (event, payload) => {
     const window = BrowserWindow.fromWebContents(event.sender)
     if (window !== pet)
-      throw new Error('仅桌面宠物可以投递文件。')
+      throw new Error('仅桌宠可以投递文件。')
     if (agentAttachmentController)
       throw new Error('正在解析附件，请稍候。')
     const paths = pathsSchema.parse(payload)
@@ -11570,6 +11811,7 @@ function setupIpc(): void {
     const phase = pointerSchema.parse(payload)
     if (phase === 'down') {
       if (dropArmed) return
+      closeWheelWindow()
       drag = {
         origin: screen.getCursorScreenPoint(),
         bounds: pet.getBounds(),
@@ -11728,6 +11970,7 @@ function setupIpc(): void {
       'mail-archive',
       'mail-delete',
       'mail-move',
+      'mail-copy-code',
       'mail-alert-copy',
       'mail-alert-open',
       'mail-alert-dismiss',
@@ -11809,11 +12052,14 @@ function setupIpc(): void {
       'pet-create-species',
       'pet-create-start',
       'pet-create-retry',
+      'pet-create-confirm-base',
       'pet-create-cancel',
       'pet-create-save',
       'pet-prompt-save',
+      'pet-address-save',
       'pet-default',
       'pet-select',
+      'pet-delete',
       'update-check',
       'update-download',
       'update-cancel',
@@ -12143,10 +12389,13 @@ function setupIpc(): void {
         await setPetDraftSpecies(command.species)
         break
       case 'pet-create-start':
-        await startPetCreate(command.name, command.species, command.prompt)
+        await startPetCreate(command.name, command.species, command.prompt, command.address ?? defaultPetAddress, command.styleId ?? defaultPetStyleId)
         break
       case 'pet-create-retry':
         await retryPetPose(command.pose)
+        break
+      case 'pet-create-confirm-base':
+        await confirmPetBase()
         break
       case 'pet-create-cancel':
         await cancelPetCreate()
@@ -12157,11 +12406,17 @@ function setupIpc(): void {
       case 'pet-prompt-save':
         await savePetPrompt(command.prompt)
         break
+      case 'pet-address-save':
+        await savePetAddress(command.address)
+        break
       case 'pet-default':
         await useDefaultPet()
         break
       case 'pet-select':
         await selectPet(command.id)
+        break
+      case 'pet-delete':
+        await deletePet(command.id)
         break
       case 'update-check':
         await checkForUpdates()
@@ -12357,6 +12612,7 @@ function setupIpc(): void {
         closeSettings()
         break
       case 'settings-section':
+        if (command.section === 'about' && toastAction?.type === 'update') hideToast()
         settingsSection = command.section
         if (!windowVisible(settingsWindow)) openSettings()
         broadcast()
@@ -12417,7 +12673,7 @@ function setupIpc(): void {
         await openLicenses()
         break
       case 'hover-mode':
-        petHoverMode = command.active
+        petHoverMode = command.active && wheelOpen && !drag
         syncOverlays()
         broadcast()
         break
@@ -12614,6 +12870,19 @@ function setupIpc(): void {
           command.folder,
         )
         break
+      case 'mail-copy-code': {
+        if (BrowserWindow.fromWebContents(event.sender) !== mailWindow)
+          throw new Error('仅邮件窗口可以复制验证码。')
+        const detail = mailPanelAccountId && mailPanelSelected
+          ? mailDb?.message(mailPanelAccountId, mailPanelFolder, mailPanelSelected.uid)
+          : undefined
+        if (!detail?.code) throw new Error('当前邮件没有验证码。')
+        if (detail.codeSuperseded) throw new Error('验证码已被新验证码替代。')
+        if (detail.codeExpiresAt && detail.codeExpiresAt <= Date.now())
+          throw new Error('验证码已过期。')
+        electronClipboard.writeText(detail.code)
+        break
+      }
       case 'mail-alert-copy':
         if (mailAlert?.code) {
           electronClipboard.writeText(mailAlert.code)
@@ -13584,7 +13853,7 @@ function createPanelWindows(keys: readonly PanelKey[]): void {
     profileWindow = new BrowserWindow({
       width: 400,
       height: 490,
-      title: '毛趣萌仔 · 宠物档案',
+      title: '毛趣萌仔 · 桌宠档案',
       icon: process.platform === 'win32' ? iconPath('app-icon-win.png') : undefined,
       ...panelChrome,
       show: false,
@@ -14514,7 +14783,11 @@ else {
         console.error('storage migration failed', error)
       }
       await cleanupPetDrafts(petsRoot(dataRoot))
-      if (settings.petId) {
+      const restoredBuiltin = builtinPetById(settings.petId)
+      if (restoredBuiltin && restoredBuiltin.id !== 'default') {
+        activePet = builtinPetRecord(restoredBuiltin)
+        activePetAssets = builtinAssets(activePet)
+      } else if (settings.petId) {
         const record = await loadPetRecord(
           petsRoot(dataRoot),
           settings.petId,
@@ -14698,7 +14971,7 @@ else {
         }
       })
       await createWindows()
-      initUpdater(broadcast, showToast, unsavedScopes)
+      initUpdater(broadcast, showToast, unsavedScopes, notifyUpdateAvailable)
       scheduleAiQuotaRefresh()
       setTimeout(() => {
         void refreshAiQuota()

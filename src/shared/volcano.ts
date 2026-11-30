@@ -1,5 +1,33 @@
 /** Volcengine Ark model discovery and Seedream image generation. */
 
+import { petCreateErrorMessage } from './pet-create-error'
+import { volcanoErrorMessage } from './volcano-errors'
+
+type ApiError = { code?: string; message?: string }
+
+export class VolcanoRequestError extends Error {
+  constructor(readonly code: string | undefined, readonly status: number, readonly detail: string) {
+    const fallback = petCreateErrorMessage(detail)
+    const statusMessages: Record<number, string> = {
+      401: '方舟密钥无效，请重新设置',
+      402: '方舟账户欠费，请充值后重试',
+      403: '无访问权限，请检查方舟授权',
+      404: '模型不可用，请检查方舟设置',
+      408: '生成超时，请重试',
+      429: '请求过于频繁，请稍后重试',
+      499: '已取消生成',
+    }
+    super(volcanoErrorMessage(code, detail) ??
+      (fallback && fallback !== '生成失败，请稍后重试' ? fallback :
+        statusMessages[status] ?? (status >= 500 ? '方舟服务异常，请稍后重试' : '生成失败，请稍后重试')))
+    this.name = 'VolcanoRequestError'
+  }
+}
+
+function requestError(error: ApiError | undefined, status: number): VolcanoRequestError {
+  return new VolcanoRequestError(error?.code, status, error?.message ?? '')
+}
+
 export const volcanoBaseUrl = 'https://ark.cn-beijing.volces.com/api/v3'
 export const volcanoModelsEndpoint = `${volcanoBaseUrl}/models`
 export const volcanoImagesEndpoint = `${volcanoBaseUrl}/images/generations`
@@ -54,16 +82,11 @@ async function requestModels(
     signal: requestSignal(options, 20_000),
   }).catch(() => null)
   if (!response) throw new Error('连接失败，请检查网络')
-  if (!response.ok) {
-    if (response.status === 401 || response.status === 403)
-      throw new Error('API Key 无效')
-    if (response.status === 429)
-      throw new Error('请求过于频繁')
-    if (response.status >= 500)
-      throw new Error('服务暂不可用')
-    throw new Error(`连接失败（${response.status}）`)
+  const data = await response.json().catch(() => null)
+  if (!response.ok || data?.error) {
+    throw requestError(data?.error, response.status)
   }
-  const ids = modelIds(await response.json().catch(() => null))
+  const ids = modelIds(data)
   if (!ids.length) throw new Error('返回数据异常')
   return ids
 }
@@ -111,6 +134,7 @@ export type VolcanoImageResult = {
     format?: string
     background?: string
     error?: string
+    errorCode?: string
   }>
   model?: string
   background?: string
@@ -169,28 +193,7 @@ export async function generateVolcanoImage(
     error?: { code?: string; message?: string }
     usage?: Record<string, unknown>
   } | null
-  if (!response.ok) {
-    const detail = data?.error?.message ?? ''
-    if (/not activated the model/i.test(detail))
-      throw new Error(
-        '火山方舟还没有开通 Doubao Seedream 5.5，请在控制台开通后重试。',
-      )
-    if (response.status === 401 || response.status === 403)
-      throw new Error('API Key 无效')
-    if (response.status === 402)
-      throw new Error('火山方舟账户余额或套餐额度不足。')
-    if (response.status === 429)
-      throw new Error('火山方舟请求过于频繁，请稍后再试。')
-    if (response.status === 422)
-      throw new Error(detail || '火山方舟拒绝了这次生成内容。')
-    if (response.status >= 500)
-      throw new Error('火山方舟服务暂时不可用，请稍后重试。')
-    throw new Error(
-      detail
-        ? `火山方舟请求失败：${detail}`
-        : `火山方舟请求失败（${response.status}）。`,
-    )
-  }
+  if (!response.ok || data?.error) throw requestError(data?.error, response.status)
   if (!data?.data?.length) throw new Error('火山方舟没有返回图片。')
   return {
     images: data.data.map((item) => ({
@@ -199,7 +202,8 @@ export async function generateVolcanoImage(
       ...(item.size ? { size: item.size } : {}),
       ...(item.output_format ? { format: item.output_format } : {}),
       ...(item.background ? { background: item.background } : {}),
-      ...(item.error?.message ? { error: item.error.message } : {}),
+      ...(item.error ? { error: requestError(item.error, response.status).message } : {}),
+      ...(item.error?.code ? { errorCode: item.error.code } : {}),
     })),
     ...(data.model ? { model: data.model } : {}),
     ...(data.usage ? { usage: data.usage } : {}),

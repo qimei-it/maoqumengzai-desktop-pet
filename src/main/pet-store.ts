@@ -8,6 +8,7 @@ import { registerMediaPath } from './agent/media-registry'
 import { maxPetNameChars } from '../shared/pet-name'
 import { petPoseIds, type PetPoseId, type PetStyle } from '../shared/pet-style'
 import { maxPetPromptChars, normalizePetPrompt } from '../shared/pet-prompt'
+import { maxPetAddressChars, petAddressLength } from '../shared/pet-address'
 import { petSpeciesOptions, type PetSpecies } from '../shared/pet-species'
 
 const recordSchema = z
@@ -15,6 +16,7 @@ const recordSchema = z
     version: z.literal(1),
     id: z.string().min(1).max(80),
     name: z.string().trim().min(1).max(maxPetNameChars),
+    address: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars).optional(),
     styleId: z.string().min(1).max(80),
     styleName: z.string().min(1).max(80),
     styleVersion: z.number().int().positive().optional(),
@@ -38,6 +40,7 @@ export type PetRecord = z.infer<typeof recordSchema>
 export type PetAssets = {
   id: string
   name: string
+  address?: string
   styleName: string
   species?: PetSpecies
   poses: Record<PetPoseId, string>
@@ -157,6 +160,7 @@ export function registerPetAssets(
   return {
     id: record.id,
     name: record.name,
+    ...(record.address ? { address: record.address } : {}),
     styleName: record.styleName,
     ...(record.species ? { species: record.species } : {}),
     poses,
@@ -172,12 +176,14 @@ export function petRecordFor(
   createdAt: number,
   species?: PetSpecies,
   prompt?: string,
+  address?: string,
 ): PetRecord {
   const companionPrompt = prompt ? normalizePetPrompt(prompt) : ''
   return {
     version: 1,
     id,
     name,
+    ...(address ? { address } : {}),
     styleId: style.id,
     styleName: style.name,
     styleVersion: style.version,

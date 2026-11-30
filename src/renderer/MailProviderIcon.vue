@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { MailProvider } from '../shared/mail'
-import qqIcon from './assets/mail/qq.svg'
-import mail163Icon from './assets/mail/163.svg'
-import gmailIcon from './assets/mail/gmail.svg'
+import qqIcon from './assets/mail/qq.webp'
+import mail163Icon from './assets/mail/163.webp'
+import gmailIcon from './assets/mail/gmail.webp'
 
 const props = defineProps<{ provider: MailProvider }>()
 const icons: Record<MailProvider, string> = {

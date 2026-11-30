@@ -188,6 +188,12 @@ body[data-input='pointer'] .settings-button:focus-visible {
   }
 }
 
+/* A reference-image drag highlights the entire creation dialog. */
+.pet-wizard-layer .pet-wizard.is-photo-drop {
+  outline: 2px solid var(--color-brand);
+  outline-offset: -2px;
+}
+
 /* Settings sections never draw a divider under their final row. */
 .settings-content > .settings-row:last-of-type {
   border-bottom: 0;

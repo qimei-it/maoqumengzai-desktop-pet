@@ -17,10 +17,10 @@ export async function loadStoredKey(): Promise<string | undefined> {
     const stored = JSON.parse(await readFile(configPath(), 'utf8')) as Stored
     if (stored.version !== 1 || typeof stored.key !== 'string') return undefined
     if (stored.key.startsWith('enc:')) {
-      if (!safeStorage.isEncryptionAvailable()) return undefined
-      return safeStorage.decryptString(
+      if (!await safeStorage.isAsyncEncryptionAvailable()) return undefined
+      return (await safeStorage.decryptStringAsync(
         Buffer.from(stored.key.slice(4), 'base64'),
-      )
+      )).result
     }
     if (stored.key.startsWith('plain:')) return stored.key.slice(6)
     return undefined
@@ -30,9 +30,9 @@ export async function loadStoredKey(): Promise<string | undefined> {
 }
 
 export async function saveStoredKey(apiKey: string): Promise<void> {
-  const encrypted = safeStorage.isEncryptionAvailable()
+  const encrypted = await safeStorage.isAsyncEncryptionAvailable()
   const key = encrypted
-    ? `enc:${safeStorage.encryptString(apiKey).toString('base64')}`
+    ? `enc:${(await safeStorage.encryptStringAsync(apiKey)).toString('base64')}`
     : `plain:${apiKey}`
   const file = configPath()
   await mkdir(dirname(file), { recursive: true })

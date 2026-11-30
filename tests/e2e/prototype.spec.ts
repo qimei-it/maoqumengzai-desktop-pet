@@ -114,7 +114,7 @@ test.beforeAll(async () => {
   pomodoro = windows.find((item) => item.title.includes("番茄时钟"))!.page;
   water = windows.find((item) => item.title.includes("喝水提醒"))!.page;
   breakPanel = windows.find((item) => item.title.includes("休息提醒"))!.page;
-  profile = windows.find((item) => item.title.includes("宠物档案"))!.page;
+  profile = windows.find((item) => item.title.includes("桌宠档案"))!.page;
   clipboard = windows.find((item) => item.title.includes("剪贴板"))!.page;
   focusBadge = windows.find((item) => item.title.includes("计时环"))!.page;
   todo = windows.find((item) => item.title.includes("待办清单"))!.page;
@@ -182,7 +182,7 @@ test("macOS panels use native traffic lights and stay fixed-size", async () => {
             "文件转换",
             "批量重命名",
             "设置",
-            "宠物档案",
+            "桌宠档案",
             "剪贴板",
           ].some(
             (name) => window.getTitle().includes(name),
@@ -674,7 +674,7 @@ test("settings panel updates theme, scale, and bubbles", async () => {
       return snapshot.ok ? snapshot.value.petBounds.width : 0;
     })
     .toBe(132);
-  await settings.getByRole("button", { name: "宠物档案", exact: true }).click();
+  await settings.getByRole("button", { name: "桌宠档案", exact: true }).click();
   const petCard = settings.locator(".pet-card").first();
   const petCover = petCard.locator(".pet-cover");
   const coverBox = await petCover.boundingBox();
@@ -687,7 +687,7 @@ test("settings panel updates theme, scale, and bubbles", async () => {
     })
     .toBe(true);
   await expect(
-    profile.getByRole("heading", { name: "宠物档案" }),
+    profile.getByRole("heading", { name: "桌宠档案" }),
   ).toBeVisible();
   await expect.poll(settingsVisible).toBe(true);
   await profile.evaluate(() =>
@@ -784,7 +784,7 @@ test("hovering the pet centre opens companion tools", async () => {
   await expect(pet.locator(".donut-segment")).toHaveCount(hoverActions.length);
   const labels = (await pet.locator(".donut-label").allTextContents()).join("");
   expect(labels).toContain(
-    "智能体剪贴板置物架宠物档案休息提醒待办清单喝水提醒番茄时钟邮件设置",
+    "智能体剪贴板置物架桌宠档案休息提醒待办清单喝水提醒番茄时钟邮件设置",
   );
   for (const label of [
     "番茄",
@@ -796,7 +796,7 @@ test("hovering the pet centre opens companion tools", async () => {
     "休息",
     "智能",
     "体",
-    "宠物",
+    "桌宠",
     "档案",
     "剪贴",
     "板",
@@ -1381,9 +1381,9 @@ test("hovering the pet centre opens companion tools", async () => {
     })
     .toBe(true);
   await expect(
-    profile.getByRole("heading", { name: "宠物档案" }),
+    profile.getByRole("heading", { name: "桌宠档案" }),
   ).toBeVisible();
-  await profile.getByLabel("宠物名字").fill("布偶");
+  await profile.getByLabel("桌宠名字").fill("布偶");
   await profile.getByRole("button", { name: "保存名字" }).click();
   await expect
     .poll(async () => {
@@ -1784,7 +1784,7 @@ test("actual Electron windows render with isolation, transparency, and a pixel m
       ?.visible,
   ).toBe(false);
   expect(
-    startupVisibility.find((window) => window.title.includes("宠物档案"))
+    startupVisibility.find((window) => window.title.includes("桌宠档案"))
       ?.visible,
   ).toBe(false);
   expect(
@@ -3821,8 +3821,8 @@ test("dropping on 置物架 opens the shelf with the received file", async () =>
   await pocket.getByRole("button", { name: "移出置物架", exact: true }).click();
 });
 
-test("dropping on 吃掉 eats the file into a reversible belly", async () => {
-  const fixture = join(directory, "被吃掉.txt");
+test("dropping on 丢掉 moves the file into the recovery area", async () => {
+  const fixture = join(directory, "被丢掉.txt");
   await writeFile(fixture, "eaten-bytes");
   await dropOnPet(fixture, "eat");
   await expect
@@ -3843,12 +3843,12 @@ test("dropping on 吃掉 eats the file into a reversible belly", async () => {
     .toBe(false);
   const eaten = await lab.evaluate(() => window.mqmz!.snapshot());
   expect(eaten.ok && eaten.value.belly.length).toBe(1);
-  expect(eaten.ok && eaten.value.belly[0].name).toBe("被吃掉.txt");
+  expect(eaten.ok && eaten.value.belly[0].name).toBe("被丢掉.txt");
   expect(
     eaten.ok ? JSON.stringify(eaten.value.belly) : "",
   ).not.toContain(directory);
   await pet.evaluate(() => window.mqmz!.command({ type: "show-pocket" }));
-  await expect(pocket.getByText("肚子里的", { exact: true })).toBeVisible();
+  await expect(pocket.getByText("丢掉的文件", { exact: true })).toBeVisible();
   await pocket.getByRole("button", { name: "取回", exact: true }).click();
   await expect
     .poll(async () => {

@@ -85,7 +85,8 @@ test('todo reminder bubble opens its list and reveals the due todo', async () =>
   await expect
     .poll(
       async () => {
-        todoId = (await snapshot()).toastAction?.todoId ?? ''
+        const action = (await snapshot()).toastAction
+        todoId = action?.type === 'todo' ? action.todoId : ''
         return todoId
       },
       { timeout: 10_000 },

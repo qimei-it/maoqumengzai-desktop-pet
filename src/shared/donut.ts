@@ -94,7 +94,7 @@ export const sliceLabelColumns: Record<DropAction, readonly string[]> = {
   archive: ['打包', '归档'],
   extract: ['解压缩'],
   shrink: ['压缩', '大小'],
-  eat: ['吃掉'],
+  eat: ['丢掉'],
   'copy-to': ['复制到'],
   'move-to': ['移动到'],
   copy: ['另存', '副本'],
@@ -109,7 +109,7 @@ export const sliceLabels: Record<DropAction, string> = {
   archive: '打包归档',
   extract: '解压缩',
   shrink: '压缩大小',
-  eat: '吃掉',
+  eat: '丢掉',
   'copy-to': '复制到',
   'move-to': '移动到',
   copy: '另存副本',
@@ -603,7 +603,7 @@ export function conversionTargets(
 
 export const hoverLabels: Record<HoverAction, readonly string[]> = {
   agent: ['智能体'],
-  profile: ['宠物', '档案'],
+  profile: ['桌宠', '档案'],
   clipboard: ['剪贴板'],
   todo: ['待办', '清单'],
   break: ['休息', '提醒'],
@@ -618,7 +618,7 @@ export const hoverLabels: Record<HoverAction, readonly string[]> = {
 export const hoverActionLabels: Record<HoverAction, string> = {
   agent: '智能体',
   clipboard: '剪贴板',
-  profile: '宠物档案',
+  profile: '桌宠档案',
   todo: '待办清单',
   break: '休息提醒',
   water: '喝水提醒',

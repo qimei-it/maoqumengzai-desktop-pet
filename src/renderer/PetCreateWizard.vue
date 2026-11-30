@@ -9,7 +9,7 @@ import {
   X,
 } from '@lucide/vue'
 import type { Command, Snapshot } from '../shared/protocol'
-import type { PetPoseId } from '../shared/pet-style'
+import { defaultPetStyleId, type PetPoseId, type PetStyleId } from '../shared/pet-style'
 import {
   petSpeciesGroups,
   type PetSpecies,
@@ -21,15 +21,27 @@ import {
   petNameLength,
 } from '../shared/pet-name'
 import { maxPetPromptChars, petPromptLength } from '../shared/pet-prompt'
+import { petCreateErrorMessage } from '../shared/pet-create-error'
+import { isPetPhotoFilename, maxPetPhotos } from '../shared/pet-photo'
+import { defaultPetAddress, maxPetAddressChars, petAddressLength, petAddressOptions } from '../shared/pet-address'
 import SelectField from './SelectField.vue'
 
 const props = defineProps<{ state?: Snapshot }>()
 const emit = defineEmits<{ command: [Command] }>()
 
 const name = ref('')
+const addressChoice = ref<string>(defaultPetAddress)
+const customAddress = ref('')
+const address = computed(() => addressChoice.value === '__custom__' ? customAddress.value.trim() : addressChoice.value)
+const addressLength = computed(() => petAddressLength(address.value))
+const addressInvalid = computed(() => !address.value || addressLength.value > maxPetAddressChars)
 const species = ref<PetSpecies | ''>('')
+const style = ref<PetStyleId>(defaultPetStyleId)
 const prompt = ref('')
 const dialog = ref<HTMLElement | null>(null)
+const photoImporting = ref(false)
+const photoDropActive = ref(false)
+const photoError = ref('')
 const create = computed(() => props.state?.petCreate)
 const open = computed(() => create.value?.open === true)
 const step = computed(() => create.value?.step ?? 'edit')
@@ -47,26 +59,30 @@ const promptLength = computed(() => petPromptLength(prompt.value))
 const promptOverLimit = computed(
   () => promptLength.value > maxPetPromptChars,
 )
-const footerError = computed(() => {
+const rawFooterError = computed(() => {
+  if (photoError.value) return photoError.value
   if (step.value === 'edit') {
     if (nameConflict.value) return petNameConflictError
     if (nameOverLimit.value) return '桌宠名称超过上限，请按要求调整'
+    if (addressInvalid.value) return '称呼不能为空且不能超过 16 个字符'
     if (promptOverLimit.value) return '提示词超过上限，请酌情删除部分内容'
     if (!volcanoReady.value) return '请先添加火山方舟 API Key。'
     return create.value?.error ?? ''
   }
-  if (step.value === 'generating') return create.value?.error ?? ''
-  return ''
+  return create.value?.error ?? ''
 })
+const footerError = computed(() => petCreateErrorMessage(rawFooterError.value))
 const canStart = computed(
   () =>
     Boolean(name.value.trim()) &&
     Boolean(species.value) &&
     !nameConflict.value &&
     !nameOverLimit.value &&
+    !addressInvalid.value &&
     !promptOverLimit.value &&
     photos.value.length > 0 &&
     volcanoReady.value &&
+    !photoImporting.value &&
     !busy.value,
 )
 const doneCount = computed(
@@ -86,8 +102,14 @@ const canContinue = computed(
 
 watch(open, async (value) => {
   if (!value) return
+  photoError.value = ''
+  photoDropActive.value = false
   name.value = create.value?.name ?? ''
+  const savedAddress = create.value?.address ?? defaultPetAddress
+  addressChoice.value = (petAddressOptions as readonly string[]).includes(savedAddress) ? savedAddress : '__custom__'
+  customAddress.value = addressChoice.value === '__custom__' ? savedAddress : ''
   species.value = create.value?.species ?? ''
+  style.value = create.value?.styleId ?? defaultPetStyleId
   prompt.value = create.value?.prompt ?? ''
   await nextTick()
   dialog.value?.focus()
@@ -101,9 +123,53 @@ watch(species, (value) => {
 })
 
 function addPhotos(): void {
+  photoError.value = ''
   emit('command', { type: 'pet-create-pick-photos' })
 }
+function photoDragOver(event: DragEvent): void {
+  const canAdd = step.value === 'edit' && !busy.value && !photoImporting.value && photos.value.length < maxPetPhotos
+  photoDropActive.value = canAdd && !!event.dataTransfer?.types.includes('Files')
+  if (event.dataTransfer) event.dataTransfer.dropEffect = photoDropActive.value ? 'copy' : 'none'
+}
+function photoDragLeave(event: DragEvent): void {
+  if (event.relatedTarget instanceof Node && dialog.value?.contains(event.relatedTarget)) return
+  photoDropActive.value = false
+}
+async function dropPhotos(event: DragEvent): Promise<void> {
+  photoDropActive.value = false
+  if (step.value !== 'edit' || busy.value || photoImporting.value) return
+  photoError.value = ''
+  const remaining = maxPetPhotos - photos.value.length
+  if (remaining <= 0) {
+    photoError.value = '参考照片已满4张'
+    return
+  }
+  const files = [...(event.dataTransfer?.files ?? [])]
+    .filter(file => isPetPhotoFilename(file.name))
+    .slice(0, remaining)
+  if (!files.length) {
+    photoError.value = '请拖入图片文件'
+    return
+  }
+  if (!window.mqmz?.addPetPhotos) {
+    photoError.value = '请重启应用后再试'
+    return
+  }
+  photoImporting.value = true
+  try {
+    const result = await window.mqmz.addPetPhotos(files)
+    if (!result.ok) photoError.value = result.error
+  } catch (cause) {
+    const message = cause instanceof Error ? cause.message : String(cause)
+    photoError.value = /No handler registered.*mqmz:pet:photos/u.test(message)
+      ? '请重启应用后再试'
+      : '照片读取失败，请重新选图'
+  } finally {
+    photoImporting.value = false
+  }
+}
 function removePhoto(id: string): void {
+  photoError.value = ''
   emit('command', { type: 'pet-create-remove-photo', id })
 }
 function start(): void {
@@ -111,22 +177,29 @@ function start(): void {
   emit('command', {
     type: 'pet-create-start',
     name: name.value.trim(),
+    address: address.value,
     species: species.value,
+    styleId: style.value,
     prompt: prompt.value,
   })
 }
 function continueSet(): void {
   if (busy.value || !species.value || promptOverLimit.value) return
-  if (nameOverLimit.value) return
+  if (nameOverLimit.value || addressInvalid.value) return
   emit('command', {
     type: 'pet-create-start',
     name: name.value.trim(),
+    address: address.value,
     species: species.value,
+    styleId: style.value,
     prompt: prompt.value,
   })
 }
 function retry(pose: PetPoseId): void {
   emit('command', { type: 'pet-create-retry', pose })
+}
+function confirmBase(): void {
+  emit('command', { type: 'pet-create-confirm-base' })
 }
 function stop(): void {
   emit('command', { type: 'pet-create-cancel' })
@@ -148,17 +221,24 @@ function save(): void {
       <section
         ref="dialog"
         class="pet-wizard"
+        :class="{ 'is-edit': step === 'edit', 'is-states': step === 'generating' || step === 'preview', 'is-photo-drop': photoDropActive }"
         role="dialog"
         aria-modal="true"
         aria-label="新建桌宠"
         tabindex="-1"
         @keydown.esc="!busy && close()"
+        @dragenter.prevent.stop="photoDragOver"
+        @dragover.prevent.stop="photoDragOver"
+        @dragleave.stop="photoDragLeave"
+        @drop.prevent.stop="dropPhotos"
       >
         <header class="pet-wizard-head">
           <h2>
             {{
               step === 'edit'
                 ? '新建桌宠'
+                : step === 'base-preview'
+                  ? '确认基础形象'
                 : step === 'preview'
                   ? '预览桌宠'
                   : '生成桌宠'
@@ -166,19 +246,19 @@ function save(): void {
           </h2>
         </header>
 
-        <div v-if="step === 'edit'" class="pet-wizard-body">
+        <div v-if="step === 'edit'" class="pet-wizard-body is-edit">
           <div class="pet-wizard-field">
             <span class="pet-wizard-label">
               参考照片
               <span
                 class="pet-wizard-info"
                 tabindex="0"
-                aria-label="最多添加 4 张同一只宠物的照片，建议 2–4 张，可一次选择多张；如穿衣服或戴配饰，请保持同一套。照片仅用于本次生成，保存或放弃后会删除。"
+                aria-label="选择或拖入最多 4 张同一桌宠的参考照片，建议 2–4 张；如穿衣服或戴配饰，请保持同一套。照片仅用于本次生成，保存或放弃后会删除。"
               >
                 <Info :size="13" :stroke-width="2" aria-hidden="true" />
                 <span class="pet-wizard-tooltip" role="tooltip">
-                  最多添加 4 张同一只宠物的照片，建议 2–4
-                  张，可一次选择多张；如穿衣服或戴配饰，请保持同一套。照片仅用于本次生成，保存或放弃后会删除。
+                  选择或拖入最多 4 张同一桌宠的参考照片，建议 2–4
+                  张；如穿衣服或戴配饰，请保持同一套。照片仅用于本次生成，保存或放弃后会删除。
                 </span>
               </span>
             </span>
@@ -192,6 +272,7 @@ function save(): void {
                 <button
                   type="button"
                   class="pet-wizard-remove"
+                :disabled="photoImporting"
                   :aria-label="`移除${photo.name}`"
                   title="移除"
                   @click="removePhoto(photo.id)"
@@ -200,9 +281,10 @@ function save(): void {
                 </button>
               </div>
               <button
-                v-if="photos.length < 4"
+                v-if="photos.length < maxPetPhotos"
                 type="button"
                 class="pet-wizard-add"
+                :disabled="photoImporting"
                 aria-label="添加照片"
                 title="添加照片"
                 @click="addPhotos"
@@ -212,65 +294,111 @@ function save(): void {
             </div>
           </div>
 
-          <label class="pet-wizard-field">
-            <span class="pet-wizard-label-line">
-              <span class="pet-wizard-label">名字</span>
-              <span
-                class="pet-wizard-count"
-                :class="{ 'is-over': nameOverLimit }"
-                >{{ nameLength }} / {{ maxPetNameChars }}</span
-              >
-            </span>
-            <input
-              v-model="name"
-              class="pet-wizard-input"
-              type="text"
-              placeholder="给桌宠起个名字"
-              aria-label="桌宠名字"
-              :aria-invalid="nameConflict || nameOverLimit"
-              :aria-describedby="nameConflict ? 'pet-name-conflict' : undefined"
-              @keydown.enter.prevent="start"
-            />
-          </label>
-
-          <label class="pet-wizard-field">
-            <span class="pet-wizard-label">种类</span>
-            <SelectField
-              v-model="species"
-              size="md"
-              wide
-              aria-label="桌宠种类"
-              title="创建后不可修改"
-            >
-              <option value="" disabled>选择种类</option>
-              <optgroup
-                v-for="group in petSpeciesGroups"
-                :key="group.label"
-                :label="group.label"
-              >
-                <option
-                  v-for="item in group.options"
-                  :key="item"
-                  :value="item"
+          <div class="pet-wizard-fields">
+            <label class="pet-wizard-field">
+              <span class="pet-wizard-label-line">
+                <span class="pet-wizard-label">名字</span>
+                <span
+                  class="pet-wizard-count"
+                  :class="{ 'is-over': nameOverLimit }"
+                  >{{ nameLength }} / {{ maxPetNameChars }}</span
                 >
-                  {{ item }}
-                </option>
-              </optgroup>
-            </SelectField>
-          </label>
+              </span>
+              <input
+                v-model="name"
+                class="pet-wizard-input"
+                type="text"
+                placeholder="给桌宠起个名字"
+                aria-label="桌宠名字"
+                :aria-invalid="nameConflict || nameOverLimit"
+                :aria-describedby="nameConflict ? 'pet-name-conflict' : undefined"
+                @keydown.enter.prevent="start"
+              />
+            </label>
 
-          <label class="pet-wizard-field">
+            <label class="pet-wizard-field">
+              <span class="pet-wizard-label">种类</span>
+              <SelectField
+                v-model="species"
+                size="md"
+                wide
+                aria-label="桌宠种类"
+                title="创建后不可修改"
+              >
+                <option value="" disabled>选择种类</option>
+                <optgroup
+                  v-for="group in petSpeciesGroups"
+                  :key="group.label"
+                  :label="group.label"
+                >
+                  <option
+                    v-for="item in group.options"
+                    :key="item"
+                    :value="item"
+                  >
+                    {{ item }}
+                  </option>
+                </optgroup>
+              </SelectField>
+            </label>
+
+            <label class="pet-wizard-field">
+              <span class="pet-wizard-label-line">
+                <span class="pet-wizard-label">
+                  TA 对你的称呼
+                  <span
+                    class="pet-wizard-info"
+                    tabindex="0"
+                    aria-label="桌宠在提醒、邮件提示和智能体互动中对你的称呼，默认是“主人”。"
+                  >
+                    <Info :size="13" :stroke-width="2" aria-hidden="true" />
+                    <span class="pet-wizard-tooltip" role="tooltip">
+                      桌宠在提醒、邮件提示和智能体互动中对你的称呼，默认是“主人”。
+                    </span>
+                  </span>
+                </span>
+                <span
+                  v-if="addressChoice === '__custom__'"
+                  class="pet-wizard-count"
+                  :class="{ 'is-over': addressInvalid }"
+                  >{{ addressLength }} / {{ maxPetAddressChars }}</span
+                >
+              </span>
+              <SelectField
+                v-model="addressChoice"
+                v-model:editable-value="customAddress"
+                size="md"
+                wide
+                aria-label="TA 对你的称呼"
+                editable-option="__custom__"
+                editable-label="自定义称呼"
+                editable-placeholder="输入称呼"
+                :editable-invalid="addressInvalid"
+              >
+                <option v-for="option in petAddressOptions" :key="option" :value="option">{{ option }}</option>
+                <option value="__custom__">自定义</option>
+              </SelectField>
+            </label>
+            <label class="pet-wizard-field">
+              <span class="pet-wizard-label">风格</span>
+              <SelectField v-model="style" size="md" wide aria-label="桌宠风格">
+                <option :value="defaultPetStyleId">柔和水彩</option>
+                <option value="mqmz-retro-pixel">复古像素</option>
+              </SelectField>
+            </label>
+          </div>
+          <label class="pet-wizard-field pet-wizard-prompt-field">
             <span class="pet-wizard-label-line">
               <span class="pet-wizard-label">
                 提示词
                 <span
                   class="pet-wizard-info"
                   tabindex="0"
-                  aria-label="随这只桌宠保存，只影响称呼、语气与情感陪伴的表达，不改变助理规则、工具与安全边界。"
+                  aria-label="随这只桌宠保存，可描述形象、身份、称呼和陪伴方式，不改变助理规则、工具与安全边界。"
                 >
                   <Info :size="13" :stroke-width="2" aria-hidden="true" />
                   <span class="pet-wizard-tooltip" role="tooltip">
-                    随这只桌宠保存，只影响称呼、语气与情感陪伴的表达，不改变助理规则、工具与安全边界。
+                    随这只桌宠保存，可描述形象、身份、称呼和陪伴方式，不改变助理规则、工具与安全边界。
                   </span>
                 </span>
               </span>
@@ -284,11 +412,17 @@ function save(): void {
               v-model="prompt"
               class="pet-wizard-input pet-wizard-textarea"
               rows="4"
-              placeholder="例如：用朋友的口吻陪我聊天，累的时候先听我说。"
+              placeholder="例如：性格温柔活泼，喜欢陪我聊天、分享日常；我疲惫时耐心倾听，偶尔用轻松幽默的话鼓励我。"
               aria-label="桌宠提示词"
               :aria-invalid="promptOverLimit"
             ></textarea>
           </label>
+        </div>
+
+        <div v-else-if="step === 'base-preview'" class="pet-wizard-body">
+          <div class="pet-wizard-stage pet-wizard-base-preview">
+            <img :src="poses.find(pose => pose.id === 'base')?.url" alt="基础形象" draggable="false" />
+          </div>
         </div>
 
         <div v-else class="pet-wizard-body">
@@ -335,18 +469,12 @@ function save(): void {
                   @click="retry(pose.id)"
                 >
                   <RefreshCw
-                    :size="13"
+                    :size="12"
                     :stroke-width="2"
                     aria-hidden="true"
                   />
                 </button>
               </div>
-              <span
-                v-if="pose.status === 'error'"
-                class="pet-wizard-pose-error"
-                :title="pose.error"
-                >{{ pose.error ? `失败：${pose.error}` : '失败' }}</span
-              >
             </div>
           </div>
         </div>
@@ -376,6 +504,11 @@ function save(): void {
             >
               开始生成
             </button>
+          </template>
+          <template v-else-if="step === 'base-preview'">
+            <button type="button" class="settings-button" @click="stop">返回</button>
+            <button type="button" class="settings-button" @click="retry('base')">重新生成</button>
+            <button type="button" class="settings-button primary" @click="confirmBase">确认并继续</button>
           </template>
           <template v-else-if="step === 'preview' && allDone">
             <button type="button" class="settings-button" @click="close">
@@ -420,12 +553,12 @@ function save(): void {
   z-index: 60;
   display: grid;
   place-items: center;
-  padding: 16px;
+  padding: 7px;
   background: var(--color-overlay);
 }
 .pet-wizard {
   width: min(410px, 100%);
-  max-height: calc(100vh - 32px);
+  max-height: 100%;
   display: flex;
   flex-direction: column;
   overflow: hidden;
@@ -434,8 +567,15 @@ function save(): void {
   box-shadow: var(--mqmz-panel-shadow);
   outline: none;
 }
+.pet-wizard.is-edit {
+  height: 588px;
+}
+.pet-wizard.is-states {
+  height: 377px;
+}
 .pet-wizard-head {
   display: flex;
+  flex: none;
   align-items: center;
   justify-content: center;
   padding: 14px 20px 12px;
@@ -448,10 +588,32 @@ function save(): void {
 }
 .pet-wizard-body {
   display: flex;
+  min-height: 0;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
   padding: 4px 20px 12px;
   overflow-y: auto;
+}
+.pet-wizard-body.is-edit {
+  flex: 1;
+}
+.is-states .pet-wizard-body {
+  flex: 1;
+}
+.pet-wizard-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 16px;
+}
+.pet-wizard-fields .pet-wizard-field {
+  min-width: 0;
+}
+.pet-wizard-prompt-field {
+  flex: 1;
+  min-height: 0;
+}
+.pet-wizard-prompt-field .pet-wizard-textarea {
+  flex: 1;
 }
 .pet-wizard-field {
   display: flex;
@@ -595,6 +757,12 @@ function save(): void {
   color: var(--color-ink);
   font: inherit;
 }
+.pet-wizard-field :deep(.select-field) {
+  --select-height: 38px;
+}
+.pet-wizard-field :deep(.select-field select) {
+  height: 38px;
+}
 .pet-wizard-textarea {
   height: auto;
   min-height: 92px;
@@ -602,9 +770,10 @@ function save(): void {
   line-height: 1.5;
   resize: none;
 }
-.pet-wizard-input:focus-visible {
-  outline: 2px solid var(--color-focus);
-  outline-offset: 1px;
+.pet-wizard-input:focus {
+  outline: none;
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .pet-wizard-progress {
   display: flex;
@@ -639,6 +808,10 @@ function save(): void {
   height: 100%;
   object-fit: contain;
 }
+.pet-wizard-base-preview {
+  width: 100%;
+  aspect-ratio: 1;
+}
 .pet-wizard-pending {
   width: 8px;
   height: 8px;
@@ -650,12 +823,14 @@ function save(): void {
   animation: pet-wizard-spin 0.9s linear infinite;
 }
 .pet-wizard-refresh {
+  position: relative;
   display: grid;
   flex: none;
   place-items: center;
-  width: 24px;
-  height: 24px;
+  width: 1em;
+  height: 1em;
   min-height: 0;
+  font-size: var(--font-size-label);
   padding: 0;
   border: 0;
   background: transparent;
@@ -663,6 +838,11 @@ function save(): void {
   cursor: pointer;
   opacity: 0.55;
   transition: opacity 0.15s ease;
+}
+.pet-wizard-refresh::before {
+  content: '';
+  position: absolute;
+  inset: -6px;
 }
 .pet-wizard-refresh:hover,
 .pet-wizard-refresh:focus-visible {
@@ -675,23 +855,17 @@ function save(): void {
   justify-content: center;
   gap: 4px;
   min-width: 0;
+  font-size: var(--font-size-label);
+  line-height: var(--line-height-label);
 }
 .pet-wizard-pose-label {
   color: var(--color-ink);
   font-size: var(--font-size-label);
   text-align: center;
 }
-.pet-wizard-pose-error {
-  min-width: 0;
-  overflow: hidden;
-  color: var(--color-danger);
-  font-size: var(--font-size-caption);
-  text-align: center;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .pet-wizard-foot {
   display: flex;
+  flex: none;
   flex-direction: row;
   align-items: center;
   justify-content: flex-end;
@@ -701,13 +875,18 @@ function save(): void {
   border-top: 0;
 }
 .pet-wizard-foot-error {
+  flex: 1;
   min-width: 0;
   margin-right: auto;
   overflow: hidden;
   color: var(--color-danger);
   font-size: var(--font-size-label);
   line-height: 1.4;
-  white-space: normal;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.pet-wizard-foot > button {
+  flex: none;
 }
 .pet-wizard-enter-active,
 .pet-wizard-leave-active {

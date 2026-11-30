@@ -13,16 +13,18 @@ import {
   maxPetNameChars,
   normalizePetName,
   petNameConflict,
-  petNameConflictError,
   petNameLength,
 } from '../shared/pet-name'
 import { maxPetPromptChars, petPromptLength } from '../shared/pet-prompt'
+import { builtinPetById } from '../shared/pet-builtins'
+import { defaultPetAddress, maxPetAddressChars, petAddressLength, petAddressOptions } from '../shared/pet-address'
 import {
   getPetStyle,
   resolvePetStyleState,
   type PetPoseId,
 } from '../shared/pet-style'
 import PanelHeader from './PanelHeader.vue'
+import SelectField from './SelectField.vue'
 import catBase from './assets/pet/ragdoll/base.png'
 import catBlink from './assets/pet/ragdoll/blink.png'
 import catFocus from './assets/pet/ragdoll/focus.png'
@@ -189,10 +191,31 @@ function onWheel(event: WheelEvent): void {
 }
 
 const name = ref(props.state?.settings.petName ?? '麻薯')
-const daysTogether = computed(() => props.state?.petStats.daysTogether ?? 0)
-const customPet = computed(() => Boolean(props.state?.petAssets))
-const prompt = ref(props.state?.petAssets?.prompt ?? '')
-const savedPrompt = computed(() => props.state?.petAssets?.prompt ?? '')
+const currentAddress = computed(() => props.state?.petAssets
+  ? (props.state.petAssets.address ?? defaultPetAddress)
+  : (props.state?.settings.defaultPetAddress ?? defaultPetAddress))
+const addressChoice = ref<string>(defaultPetAddress)
+const customAddress = ref('')
+const addressValue = computed(() => addressChoice.value === '__custom__' ? customAddress.value.trim() : addressChoice.value)
+const addressLength = computed(() => petAddressLength(addressValue.value))
+const addressInvalid = computed(() => !addressValue.value || addressLength.value > maxPetAddressChars)
+const canSaveAddress = computed(() => !addressInvalid.value && addressValue.value !== currentAddress.value)
+function syncAddress(value: string): void {
+  addressChoice.value = (petAddressOptions as readonly string[]).includes(value) ? value : '__custom__'
+  customAddress.value = addressChoice.value === '__custom__' ? value : ''
+}
+watch([currentAddress, () => props.state?.petAssets?.id], ([value]) => syncAddress(value), { immediate: true })
+const currentPrompt = computed(() => props.state?.petAssets
+  ? (props.state.petAssets.prompt ?? '')
+  : (props.state?.settings.defaultPetPrompt ?? ''))
+const presetPrompt = computed(() => {
+  const id = props.state?.petAssets?.id ?? (props.state?.settings.petId || 'default')
+  return builtinPetById(id)?.presetPrompt
+})
+const promptInput = ref<HTMLTextAreaElement | null>(null)
+const prompt = ref(currentPrompt.value)
+const promptEditing = ref(false)
+const savedPrompt = computed(() => currentPrompt.value)
 const promptValue = computed(() => prompt.value.trim())
 const promptLength = computed(() => petPromptLength(prompt.value))
 const promptOverLimit = computed(
@@ -200,9 +223,13 @@ const promptOverLimit = computed(
 )
 const canSavePrompt = computed(
   () =>
-    promptValue.value !== savedPrompt.value && !promptOverLimit.value,
+    promptEditing.value &&
+    promptValue.value !== savedPrompt.value &&
+    !promptOverLimit.value,
 )
-const promptSaved = ref(false)
+const canResetPrompt = computed(() =>
+  Boolean(presetPrompt.value) && promptValue.value !== presetPrompt.value,
+)
 const saved = ref(false)
 const value = computed(() => name.value.trim())
 const currentName = computed(() => props.state?.settings.petName ?? '')
@@ -233,21 +260,19 @@ watch(
   },
 )
 watch(
-  () => props.state?.petAssets?.id,
-  () => {
-    prompt.value = props.state?.petAssets?.prompt ?? ''
+  [currentPrompt, () => props.state?.petAssets?.id ?? props.state?.settings.petId],
+  ([next]) => {
+    prompt.value = next
+    promptEditing.value = false
   },
-)
-watch(
-  () => props.state?.petAssets?.prompt,
-  (next) => {
-    if ((next ?? '') !== prompt.value.trim()) prompt.value = next ?? ''
-  },
+  { immediate: true },
 )
 watch(
   () => props.state?.profileOpen,
   (open) => {
     if (open) {
+      prompt.value = currentPrompt.value
+      promptEditing.value = false
       if (currentPose.value !== 0) {
         skipPoseTransition.value = true
         currentPose.value = 0
@@ -288,13 +313,33 @@ function save(): void {
     saved.value = false
   }, 1200)
 }
+function editPrompt(): void {
+  prompt.value = currentPrompt.value
+  promptEditing.value = true
+  void nextTick(() => {
+    promptInput.value?.focus()
+    promptInput.value?.setSelectionRange(prompt.value.length, prompt.value.length)
+  })
+}
+function persistPrompt(next: string): void {
+  emit('command', { type: 'pet-prompt-save', prompt: next })
+  prompt.value = next
+  promptEditing.value = false
+}
 function savePrompt(): void {
-  if (!canSavePrompt.value) return
-  emit('command', { type: 'pet-prompt-save', prompt: promptValue.value })
-  promptSaved.value = true
-  window.setTimeout(() => {
-    promptSaved.value = false
-  }, 1200)
+  if (canSavePrompt.value) persistPrompt(promptValue.value)
+}
+function resetPrompt(): void {
+  if (canResetPrompt.value && presetPrompt.value)
+    persistPrompt(presetPrompt.value)
+}
+function saveAddress(): void {
+  if (canSaveAddress.value) emit('command', { type: 'pet-address-save', address: addressValue.value })
+}
+function onAddressKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Enter' || event.isComposing) return
+  event.preventDefault()
+  saveAddress()
 }
 function close(): void {
   emit('command', { type: 'profile-close' })
@@ -305,11 +350,11 @@ function close(): void {
   <main class="profile-shell" @keydown.esc="close">
     <section
       class="profile-surface"
-      aria-label="宠物档案"
+      aria-label="桌宠档案"
       @wheel="onWheel"
     >
       <PanelHeader
-        title="宠物档案"
+        title="桌宠档案"
         :platform="state?.runtime.platform"
         @minimize="
           emit('command', { type: 'panel-control', action: 'minimize' })
@@ -401,11 +446,8 @@ function close(): void {
             <input
               v-model="name"
               type="text"
-              aria-label="宠物名字"
+              aria-label="桌宠名字"
               :aria-invalid="nameConflict || nameOverLimit"
-              :aria-describedby="
-                nameConflict ? 'profile-name-conflict' : undefined
-              "
               @keydown.enter.prevent="save"
             />
             <button
@@ -416,26 +458,60 @@ function close(): void {
               title="保存"
               @click="save"
             >
-              保存
+              <span v-if="saved" role="status" aria-label="名字已保存">已保存</span>
+              <span v-else>保存</span>
             </button>
           </span>
         </div>
         <div class="profile-row">
-          <span class="profile-label">已陪伴</span>
-          <span class="profile-value">{{ daysTogether }} 天</span>
+          <span class="profile-label">
+            TA 对你的称呼
+            <span
+              class="profile-info"
+              tabindex="0"
+              aria-label="桌宠在提醒、邮件提示和智能体互动中对你的称呼，默认是“主人”。"
+            >
+              <Info :size="13" :stroke-width="2" aria-hidden="true" />
+              <span class="profile-tooltip" role="tooltip">
+                桌宠在提醒、邮件提示和智能体互动中对你的称呼，默认是“主人”。
+              </span>
+            </span>
+          </span>
+          <span class="profile-edit">
+            <span
+              v-if="addressChoice === '__custom__'"
+              class="profile-name-count"
+              :class="{ 'is-over': addressInvalid }"
+              >{{ addressLength }} / {{ maxPetAddressChars }}</span
+            >
+            <SelectField
+              v-model="addressChoice"
+              v-model:editable-value="customAddress"
+              aria-label="TA 对你的称呼"
+              editable-option="__custom__"
+              editable-label="自定义称呼"
+              editable-placeholder="输入称呼"
+              :editable-invalid="addressInvalid"
+              @editable-keydown="onAddressKeydown"
+            >
+              <option v-for="option in petAddressOptions" :key="option" :value="option">{{ option }}</option>
+              <option value="__custom__">自定义</option>
+            </SelectField>
+            <button type="button" class="profile-save" :disabled="!canSaveAddress" aria-label="保存称呼" @click="saveAddress">保存</button>
+          </span>
         </div>
-        <div v-if="customPet" class="profile-prompt">
+        <div class="profile-prompt">
           <div class="profile-prompt-head">
             <span class="profile-label">
               提示词
               <span
                 class="profile-info"
                 tabindex="0"
-                aria-label="随这只桌宠保存，只影响称呼、语气与情感陪伴的表达，不改变助理规则、工具与安全边界。"
+                aria-label="随这只桌宠保存，可描述形象、身份、称呼和陪伴方式，不改变助理规则、工具与安全边界。"
               >
                 <Info :size="13" :stroke-width="2" aria-hidden="true" />
                 <span class="profile-tooltip" role="tooltip">
-                  随这只桌宠保存，只影响称呼、语气与情感陪伴的表达，不改变助理规则、工具与安全边界。
+                  随这只桌宠保存，可描述形象、身份、称呼和陪伴方式，不改变助理规则、工具与安全边界。
                 </span>
               </span>
             </span>
@@ -446,51 +522,41 @@ function close(): void {
                 >{{ promptLength }} / {{ maxPetPromptChars }}</span
               >
               <button
+                v-if="presetPrompt"
+                type="button"
+                class="profile-save profile-prompt-reset"
+                :disabled="!canResetPrompt"
+                aria-label="重置提示词"
+                title="恢复默认预置提示词"
+                @click="resetPrompt"
+              >
+                重置
+              </button>
+              <button
                 type="button"
                 class="profile-save"
-                :disabled="!canSavePrompt"
-                aria-label="保存提示词"
-                title="保存"
-                @click="savePrompt"
+                :disabled="promptEditing && !canSavePrompt"
+                :aria-label="promptEditing ? '保存提示词' : '编辑提示词'"
+                :title="promptEditing ? '保存' : '编辑'"
+                @click="promptEditing ? savePrompt() : editPrompt()"
               >
-                保存
+                {{ promptEditing ? '保存' : '编辑' }}
               </button>
             </span>
           </div>
           <textarea
+            ref="promptInput"
             v-model="prompt"
             class="profile-prompt-input"
+            :class="{ 'is-readonly': !promptEditing }"
             rows="3"
-            placeholder="例如：用朋友的口吻陪我聊天，累的时候先听我说。"
+            placeholder="例如：性格温柔活泼，喜欢陪我聊天、分享日常；我疲惫时耐心倾听，偶尔用轻松幽默的话鼓励我。"
             aria-label="桌宠提示词"
             :aria-invalid="promptOverLimit"
+            :readonly="!promptEditing"
           ></textarea>
-          <p v-if="promptOverLimit" class="profile-prompt-error" role="alert">
-            提示词超过上限，请酌情删除部分内容
-          </p>
         </div>
       </div>
-
-      <p v-if="saved" class="profile-notice" role="status">名字已保存</p>
-      <p v-if="promptSaved" class="profile-notice" role="status">
-        提示词已保存
-      </p>
-      <p
-        v-if="nameConflict"
-        id="profile-name-conflict"
-        class="profile-error"
-        role="alert"
-      >
-        {{ petNameConflictError }}
-      </p>
-      <p
-        v-if="nameOverLimit && !nameConflict"
-        class="profile-error"
-        role="alert"
-      >
-        桌宠名称超过上限，请按要求调整
-      </p>
-      <p v-if="error" class="profile-error" role="alert">{{ error }}</p>
     </section>
   </main>
 </template>
@@ -520,7 +586,7 @@ function close(): void {
   position: relative;
   display: grid;
   place-items: center;
-  height: 236px;
+  height: 208px;
   margin-top: 12px;
   overflow: hidden;
   border-radius: var(--radius-control);
@@ -639,6 +705,8 @@ function close(): void {
   min-height: 0;
   flex-direction: column;
   margin-top: 6px;
+  padding: 4px;
+  margin-inline: -4px;
   overflow-y: auto;
 }
 .profile-row {
@@ -651,11 +719,6 @@ function close(): void {
 }
 .profile-row + .profile-row {
   border-top: 1px solid var(--color-line);
-}
-.profile-value {
-  color: var(--color-muted);
-  font-size: var(--font-size-label);
-  font-variant-numeric: tabular-nums;
 }
 .profile-label {
   display: inline-flex;
@@ -689,11 +752,6 @@ function close(): void {
 .profile-prompt-count.is-over {
   color: var(--color-danger);
 }
-.profile-prompt-error {
-  margin: 0;
-  color: var(--color-danger);
-  font-size: var(--font-size-label);
-}
 .profile-prompt-input {
   width: 100%;
   min-height: 78px;
@@ -707,9 +765,14 @@ function close(): void {
   line-height: 1.5;
   resize: none;
 }
-.profile-prompt-input:focus-visible {
-  outline: 2px solid var(--color-brand-ink);
-  outline-offset: 2px;
+.profile-prompt-input.is-readonly {
+  background: var(--color-fill-secondary);
+  cursor: default;
+}
+.profile-prompt-input:focus {
+  outline: none;
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .profile-info {
   position: relative;
@@ -750,6 +813,7 @@ function close(): void {
   transform: translateY(0);
 }
 .profile-edit {
+  --profile-field-width: 120px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -764,7 +828,7 @@ function close(): void {
   color: var(--color-danger);
 }
 .profile-edit input {
-  width: 150px;
+  width: var(--profile-field-width);
   height: 32px;
   padding: 0 10px;
   border: 1px solid var(--color-line);
@@ -774,9 +838,17 @@ function close(): void {
   font: inherit;
   font-size: var(--font-size-label);
 }
-.profile-edit input:focus-visible {
-  outline: 2px solid var(--color-brand-ink);
-  outline-offset: 2px;
+.profile-edit :deep(.select-field) {
+  --select-height: 32px;
+  width: var(--profile-field-width);
+}
+.profile-edit :deep(.select-field:not(.is-editable) select) {
+  width: 100%;
+}
+.profile-edit input:focus {
+  outline: none;
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .profile-save {
   display: inline-flex;
@@ -809,16 +881,19 @@ function close(): void {
   color: var(--color-muted);
   cursor: default;
 }
-.profile-notice {
-  margin: 10px 0 0;
-  color: var(--color-brand-ink);
-  font-size: var(--font-size-label);
-  font-weight: 600;
+.profile-prompt-reset {
+  border: 1px solid var(--color-line);
+  background: var(--color-surface);
+  color: var(--color-ink);
 }
-.profile-error {
-  margin: 10px 0 0;
-  color: var(--color-danger);
-  font-size: var(--font-size-label);
+.profile-prompt-reset:hover:not(:disabled) {
+  border-color: var(--color-brand);
+  background: var(--color-brand-soft);
+  color: var(--color-brand-on-soft);
+}
+.profile-prompt-reset:disabled {
+  background: var(--color-fill-secondary);
+  color: var(--color-muted);
 }
 @media (prefers-reduced-motion: reduce) {
   .profile-pose-enter-active,

@@ -335,6 +335,10 @@ function close(): void {
 .clipboard-search input:focus {
   outline: none;
 }
+.clipboard-search:focus-within {
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
+}
 .clipboard-search-clear {
   display: grid;
   place-items: center;

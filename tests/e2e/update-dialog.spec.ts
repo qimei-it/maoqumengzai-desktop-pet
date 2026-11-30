@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { waitForAppWindows } from './app-windows'
 
-test('更新弹窗显示进度，支持取消、重新下载和安装', async () => {
+test('新版本提醒打开更新入口，支持下载进度、取消、重新下载和安装', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'mqmz-update-dialog-'))
   const data = join(directory, 'data')
   const shots = join(directory, 'shots')
@@ -21,8 +21,11 @@ test('更新弹窗显示进度，支持取消、重新下载和安装', async ()
   try {
     await waitForAppWindows(application)
     const pet = application.windows().find((page) => page.url().includes('view=pet'))!
-    await application.evaluate(({ app, shell }, sha256) => {
+    await application.evaluate(({ app, shell, Notification }, sha256) => {
       Object.defineProperty(app, 'isPackaged', { configurable: true, value: true })
+      Notification.prototype.show = function () {
+        ;(globalThis as any).__mqmzUpdateNotification = this.body
+      }
       const originalFetch = globalThis.fetch
       globalThis.fetch = async (input, init) => {
         const url = String(input)
@@ -51,13 +54,23 @@ test('更新弹窗显示进度，支持取消、重新下载和安装', async ()
         return ''
       }
     }, createHash('sha256').update('hello world!').digest('hex'))
-    await pet.evaluate(() => window.mqmz!.command({ type: 'settings-open' }))
-    await expect.poll(() => application.windows().some((page) => page.url().includes('view=settings'))).toBe(true)
     const settings = application.windows().find((page) => page.url().includes('view=settings'))!
-    await settings.getByRole('button', { name: '关于' }).click()
+    const toast = application.windows().find((page) => page.url().includes('view=toast'))!
     const row = settings.locator('.settings-row').filter({ has: settings.getByText('更新', { exact: true }) })
     await pet.evaluate(() => window.mqmz!.command({ type: 'update-check' }))
+    const reminder = toast.locator('.toast-body.is-actionable[title="查看更新"]')
+    await expect(reminder).toContainText('发现新版本 v9.9.9')
+    await expect.poll(() => application.evaluate(({ BrowserWindow }) =>
+      BrowserWindow.getAllWindows().find(window => window.getTitle().includes('设置'))!.isVisible(),
+    )).toBe(false)
+    await toast.screenshot({ path: '/tmp/mqmz-update-reminder.png' })
+    await reminder.click()
+    await expect(settings.getByRole('button', { name: '关于' })).toHaveAttribute('aria-current', 'page')
+    await expect(reminder).toHaveCount(0)
     await expect(row).toContainText('发现 v9.9.9')
+    await settings.screenshot({ path: '/tmp/mqmz-update-reminder-settings.png' })
+    await pet.evaluate(() => window.mqmz!.command({ type: 'update-check' }))
+    await expect(reminder).toHaveCount(0)
     await row.getByRole('button', { name: '下载' }).click()
     const dialog = settings.getByRole('dialog', { name: '下载更新' })
     await expect(dialog).toBeVisible()

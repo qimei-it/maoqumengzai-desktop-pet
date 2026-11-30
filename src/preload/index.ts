@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
 import { channels } from '../shared/protocol'
+import { isPetPhotoFilename, maxPetPhotos } from '../shared/pet-photo'
 import type { PrototypeApi, Result, Snapshot } from '../shared/protocol'
 
 function localFilePaths(files: File[]): string[] {
@@ -32,6 +33,14 @@ const api: PrototypeApi = {
     }
   },
   startDrag: (id) => ipcRenderer.send(channels.startDrag, id),
+  addPetPhotos: (files) => {
+    try {
+      const selected = files.filter(file => isPetPhotoFilename(file.name)).slice(0, maxPetPhotos)
+      return ipcRenderer.invoke(channels.petPhotos, localFilePaths(selected))
+    } catch {
+      return Promise.resolve({ ok: false, error: '请拖入本地图片文件' } as Result<Snapshot>)
+    }
+  },
   capturePreview: () => ipcRenderer.invoke(channels.capture),
   saveCapture: (id) => ipcRenderer.invoke(channels.saveCapture, id),
   mailSecret: (accountId) =>

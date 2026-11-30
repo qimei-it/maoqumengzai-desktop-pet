@@ -1093,11 +1093,11 @@ export function createTools(
     {
       name: 'settings_update',
       description:
-        '修改应用设置。只支持宠物名字、主题、缩放、音乐条样式、气泡开关和开机启动。',
+        '修改应用设置。只支持桌宠名字、主题、缩放、音乐条样式、气泡开关和开机启动。',
       parameters: {
         type: 'object',
         properties: {
-          petName: { type: 'string', description: '宠物名字，1-20 字' },
+          petName: { type: 'string', description: '桌宠名字，1-20 字' },
           theme: {
             type: 'string',
             enum: ['default', 'halloween', 'christmas'],
@@ -1106,7 +1106,7 @@ export function createTools(
           scale: {
             type: 'number',
             enum: [0.75, 1, 1.5, 2],
-            description: '宠物缩放',
+            description: '桌宠缩放',
           },
           musicBarStyle: {
             type: 'string',
@@ -1628,7 +1628,7 @@ export function createTools(
     {
       name: 'ui_open',
       description:
-        '打开应用内的功能面板，让用户看到结果。支持待办、邮件、置物架、设置、剪贴板、宠物档案、专注、番茄时钟、喝水提醒、休息提醒。',
+        '打开应用内的功能面板，让用户看到结果。支持待办、邮件、置物架、设置、剪贴板、桌宠档案、专注、番茄时钟、喝水提醒、休息提醒。',
       parameters: {
         type: 'object',
         properties: {

@@ -390,9 +390,10 @@ function close(): void {
   width: 58px;
   text-align: right;
 }
-.water-number:focus-visible {
-  outline: 2px solid var(--color-brand-ink);
-  outline-offset: 2px;
+.water-number:focus {
+  outline: none;
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .water-switch {
   position: relative;

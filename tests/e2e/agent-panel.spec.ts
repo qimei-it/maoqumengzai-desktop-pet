@@ -982,7 +982,7 @@ test('pet profile section exposes the create entry', async () => {
     agent.getByRole('menuitemradio', { name: /Doubao Seed 2\.0 Pro/ }),
   ).toHaveCount(0)
   await agent.locator('.agent-model-trigger').click()
-  await settings.getByRole('button', { name: '宠物档案', exact: true }).click()
+  await settings.getByRole('button', { name: '桌宠档案', exact: true }).click()
   await settings.getByRole('button', { name: '新建桌宠', exact: true }).click()
   const wizard = settings.getByRole('dialog', { name: '新建桌宠' })
   await expect(wizard).toBeVisible()
@@ -995,31 +995,94 @@ test('pet profile section exposes the create entry', async () => {
     wizard.getByText('请先添加火山方舟 API Key。'),
   ).toHaveCount(0)
   const initialBox = await wizard.boundingBox()
+  expect(initialBox!.width).toBe(410)
+  expect(initialBox!.height).toBeCloseTo(587.7, 0)
+  const settingsSurface = await settings.locator('.settings-surface').boundingBox()
+  expect(initialBox!.height).toBeLessThan(settingsSurface!.height)
+  const bodySize = await wizard.locator('.pet-wizard-body').evaluate(element => ({
+    client: element.clientHeight, scroll: element.scrollHeight,
+  }))
+  expect(bodySize.scroll).toBeLessThanOrEqual(bodySize.client)
   await wizard
     .getByLabel(
-      '最多添加 4 张同一只宠物的照片，建议 2–4 张，可一次选择多张；如穿衣服或戴配饰，请保持同一套。照片仅用于本次生成，保存或放弃后会删除。',
+      '选择或拖入最多 4 张同一桌宠的参考照片，建议 2–4 张；如穿衣服或戴配饰，请保持同一套。照片仅用于本次生成，保存或放弃后会删除。',
     )
     .hover()
   await expect(
-    wizard.getByRole('tooltip').filter({ hasText: '最多添加 4 张' }),
+    wizard.getByRole('tooltip').filter({ hasText: '选择或拖入最多 4 张' }),
   ).toHaveCSS('opacity', '1')
   const nameInput = wizard.getByLabel('桌宠名字')
+  const address = wizard.getByLabel('TA 对你的称呼')
+  const speciesField = wizard.getByLabel('桌宠种类')
+  const style = wizard.getByLabel('桌宠风格')
+  await expect(style).toHaveValue('mqmz-watercolor')
+  await expect(style.locator('option')).toHaveText(['柔和水彩', '复古像素'])
+  await style.selectOption('mqmz-retro-pixel')
+  await expect(style).toHaveValue('mqmz-retro-pixel')
+  const nameBox = (await nameInput.boundingBox())!
+  const speciesBox = (await speciesField.boundingBox())!
+  const addressBox = (await address.boundingBox())!
+  const styleBox = (await style.boundingBox())!
+  expect(nameBox.y).toBe(speciesBox.y)
+  expect(addressBox.y).toBe(styleBox.y)
+  expect(addressBox.y).toBeGreaterThan(nameBox.y)
+  expect(nameBox.x).toBe(addressBox.x)
+  expect(speciesBox.x).toBe(styleBox.x)
+  expect(nameBox.width).toBeCloseTo(speciesBox.width, 0)
+  expect(nameBox.width).toBeLessThan(200)
+  const height = (await nameInput.boundingBox())!.height
+  expect((await address.boundingBox())!.height).toBe(height)
+  expect(speciesBox.height).toBe(height)
+  expect(styleBox.height).toBe(height)
+  await wizard.screenshot({ path: '/tmp/mqmz-create-pet-style.png' })
+  await expect(address).toHaveValue('主人')
+  for (const value of ['Sir', '哥哥', '姐姐', 'お兄ちゃん', 'お姉ちゃん'])
+    await expect(address.locator('option', { hasText: value })).toHaveCount(1)
+  await address.selectOption('__custom__')
+  const customAddress = wizard.getByLabel('自定义称呼')
+  const customField = address.locator('..')
+  const customFieldBox = (await customField.boundingBox())!
+  const customInputBox = (await customAddress.boundingBox())!
+  await expect(customAddress).toBeFocused()
+  expect(customFieldBox.width).toBeCloseTo(nameBox.width, 0)
+  expect(customFieldBox.height).toBe(height)
+  expect(customInputBox.x).toBeGreaterThan(addressBox.x)
+  expect(
+    Math.abs(customInputBox.x + customInputBox.width - customFieldBox.x - customFieldBox.width),
+  ).toBeLessThanOrEqual(1)
+  await wizard.screenshot({ path: '/tmp/mqmz-create-custom-address.png' })
+  await customAddress.fill('🙂'.repeat(17))
+  await expect(customAddress).toHaveAttribute('aria-invalid', 'true')
+  await expect(wizard.getByText('称呼需填写且最多16个字符')).toBeVisible()
+  await customAddress.fill('🙂'.repeat(16))
+  await expect(customAddress).toHaveAttribute('aria-invalid', 'false')
+  await address.selectOption('Sir')
+  await expect(customAddress).toHaveCount(0)
   await nameInput.fill('麻薯')
   await expect(
-    wizard.getByText('已经有同名桌宠，请换一个。'),
+    wizard.getByText('已经有同名桌宠，请换一个'),
   ).toBeVisible()
   const conflictBox = await wizard.boundingBox()
   expect(conflictBox?.height).toBe(initialBox?.height)
   await nameInput.fill('团子')
   await expect(
-    wizard.getByText('已经有同名桌宠，请换一个。'),
+    wizard.getByText('已经有同名桌宠，请换一个'),
   ).toHaveCount(0)
   const speciesSelect = wizard.getByLabel('桌宠种类')
   await expect(speciesSelect).toBeVisible()
   await expect(
     speciesSelect.locator('optgroup'),
     '种类按常见、异宠、鸟类、爬宠、水族等分组',
-  ).toHaveCount(6)
+  ).toHaveCount(7)
+  await expect(speciesSelect.locator('optgroup').first().locator('option')).toHaveText(['机器人', '人物', '卡通形象'])
+  for (const kind of ['机器人', '人物', '卡通形象']) {
+    await speciesSelect.selectOption(kind)
+    await expect(speciesSelect).toHaveValue(kind)
+    await expect.poll(async () => {
+      const snapshot = await settings.evaluate(() => window.mqmz!.snapshot())
+      return snapshot.ok ? snapshot.value.petCreate?.species : undefined
+    }).toBe(kind)
+  }
   await expect(
     speciesSelect.locator('option', { hasText: '守宫' }),
   ).toHaveCount(1)
@@ -1056,7 +1119,7 @@ test('pet profile section exposes the create entry', async () => {
   await settings.evaluate(() =>
     window.mqmz!.command({ type: 'settings-section', section: 'ai' }),
   )
-  const chatDefault = settings.getByLabel('默认对话模型')
+  const chatDefault = settings.getByLabel('默认推理模型')
   await expect(chatDefault).toHaveValue('')
   await expect(chatDefault.locator('optgroup')).toHaveCount(1)
   await expect(chatDefault.locator('optgroup')).toHaveAttribute(

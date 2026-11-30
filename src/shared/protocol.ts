@@ -26,7 +26,7 @@ import type {
 import type { RenameConfig } from './rename'
 import type { SettingsState } from './settings'
 import type { PetStatsView } from './pet-stats'
-import type { PetPoseId } from './pet-style'
+import type { PetPoseId, PetStyleId } from './pet-style'
 import type { PetSpecies } from './pet-species'
 import type { UpdateState } from './update'
 
@@ -63,6 +63,7 @@ export const channels = {
   selectFiles: 'mqmz:files:select',
   selectEntry: 'mqmz:files:select-entry',
   receiveFiles: 'mqmz:files:receive',
+  petPhotos: 'mqmz:pet:photos',
   startDrag: 'mqmz:files:start-drag',
   capture: 'mqmz:capture:preview',
   saveCapture: 'mqmz:capture:save-preview',
@@ -459,16 +460,18 @@ export type PetCard = {
   species?: PetSpecies
   cover?: string
   active: boolean
+  builtin?: boolean
 }
 export type PetAssets = {
   id: string
   name: string
+  address?: string
   styleName: string
   species?: PetSpecies
   poses: Record<PetPoseId, string>
   prompt?: string
 }
-export type PetCreateStep = 'edit' | 'generating' | 'preview'
+export type PetCreateStep = 'edit' | 'generating' | 'base-preview' | 'preview'
 export type PetCreatePhoto = {
   id: string
   name: string
@@ -485,7 +488,9 @@ export type PetCreateState = {
   open: boolean
   step: PetCreateStep
   name: string
+  address: string
   species: PetSpecies | ''
+  styleId: PetStyleId
   prompt: string
   photos: PetCreatePhoto[]
   poses: PetCreatePose[]
@@ -517,7 +522,7 @@ export type ToastAction = {
   type: 'todo'
   todoId: string
   listId: string | null
-}
+} | { type: 'update' }
 /** One-shot request that opens the todo panel on a specific row. */
 export type TodoFocusTarget = {
   todoId: string
@@ -549,7 +554,7 @@ export type ShelfFolderView = {
 }
 
 export type Snapshot = {
-  runtime: { platform: string; arch: string; electron: string; version: string }
+  runtime: { platform: string; arch: string; electron: string; version: string; homeDir?: string }
   updater: UpdateState
   unsaved: DirtyScope[]
   petBounds: Rect
@@ -751,15 +756,20 @@ export type Command =
   | {
       type: 'pet-create-start'
       name: string
+      address?: string
       species: PetSpecies
+      styleId?: PetStyleId
       prompt: string
     }
   | { type: 'pet-create-retry'; pose: PetPoseId }
+  | { type: 'pet-create-confirm-base' }
   | { type: 'pet-create-cancel' }
   | { type: 'pet-create-save' }
   | { type: 'pet-prompt-save'; prompt: string }
+  | { type: 'pet-address-save'; address: string }
   | { type: 'pet-default' }
   | { type: 'pet-select'; id: string }
+  | { type: 'pet-delete'; id: string }
   | { type: 'update-check' }
   | { type: 'update-download' }
   | { type: 'update-cancel' }
@@ -909,6 +919,7 @@ export type Command =
   | { type: 'mail-archive'; uid: number }
   | { type: 'mail-delete'; uid: number }
   | { type: 'mail-move'; uid: number; folder: string }
+  | { type: 'mail-copy-code' }
   | { type: 'mail-alert-copy' }
   | { type: 'mail-alert-open' }
   | { type: 'mail-alert-dismiss' }
@@ -1016,6 +1027,7 @@ export interface PrototypeApi {
   selectFiles(): Promise<Result<Snapshot>>
   selectEntry(): Promise<Result<Snapshot>>
   receiveFiles(files: File[]): Promise<Result<Snapshot>>
+  addPetPhotos(files: File[]): Promise<Result<Snapshot>>
   startDrag(fileId: string): void
   capturePreview(): Promise<Result<CapturePreview[]>>
   saveCapture(id: string): Promise<Result<Snapshot>>

@@ -26,6 +26,18 @@ asarUnpack:
   - node_modules/heic-decode/**
   - node_modules/libheif-js/**
 extraResources:
+  - from: resources/pet/builtin-caramel
+    to: pet/builtin-caramel
+  - from: resources/pet/59fdbcf9-57dd-4859-8683-f33778162c60
+    to: pet/59fdbcf9-57dd-4859-8683-f33778162c60
+  - from: resources/pet/6ae0ad73-3654-46ae-a5e7-ae709b93a6dc
+    to: pet/6ae0ad73-3654-46ae-a5e7-ae709b93a6dc
+  - from: resources/pet/cd30ed72-c093-405e-a34d-1051bcc73d02
+    to: pet/cd30ed72-c093-405e-a34d-1051bcc73d02
+  - from: resources/pet/5ae600a6-b143-4dd3-8715-971356960b3f
+    to: pet/5ae600a6-b143-4dd3-8715-971356960b3f
+  - from: resources/pet/e730f813-34ff-4850-8b80-87ad4a2fe7b9
+    to: pet/e730f813-34ff-4850-8b80-87ad4a2fe7b9
   - from: resources/icons
     to: icons
     filter:

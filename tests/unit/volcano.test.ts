@@ -144,7 +144,7 @@ describe('Volcano Ark provider', () => {
     })
     await expect(
       testVolcanoConnection('ark-bad', { endpoint: `${base}/models` }),
-    ).rejects.toThrow('API Key 无效')
+    ).rejects.toThrow('方舟密钥无效，请重新设置')
   })
 
   test('names Seedream 5.5 when the model is not activated', async () => {
@@ -170,6 +170,6 @@ describe('Volcano Ark provider', () => {
         },
         { endpoint: `${base}/images/generations` },
       ),
-    ).rejects.toThrow('火山方舟还没有开通 Doubao Seedream 5.5')
+    ).rejects.toThrow('请先开通方舟生图模型')
   })
 })

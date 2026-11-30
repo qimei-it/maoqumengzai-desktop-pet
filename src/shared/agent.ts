@@ -261,13 +261,16 @@ export type AgentUsage = {
   output: number
 }
 
-/** Active pet persona. Only shapes tone; it never changes task rules. */
+/** Active desktop companion persona; it never changes task rules. */
 export type AgentPetProfile = {
   id: string
   name: string
+  address?: string
   species?: string
+  /** Identity supplied for a built-in character. */
+  description?: string
   personality?: string
-  /** User-written companion note. Only shapes tone, never task rules. */
+  /** User-written identity and companion note; it never changes task rules. */
   prompt?: string
 }
 

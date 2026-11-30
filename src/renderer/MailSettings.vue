@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import MiddleEllipsis from './MiddleEllipsis.vue'
 import {
   ExternalLink,
   Info,
@@ -546,9 +547,7 @@ watch(
     </div>
     <div class="mail-row">
       <span class="mail-label">附件保存目录</span>
-      <span class="mail-path" :title="config.attachmentDir">
-        {{ config.attachmentDir }}
-      </span>
+      <MiddleEllipsis class="mail-path" :value="config.attachmentDir" />
       <button type="button" class="settings-button" @click="chooseAttachmentDir">
         选择
       </button>
@@ -700,7 +699,7 @@ watch(
 .mail-status {
   flex: none;
   color: var(--color-success);
-  font-size: var(--font-size-caption);
+  font-size: var(--font-size-label);
 }
 .mail-status.is-error {
   color: var(--color-danger);
@@ -804,9 +803,10 @@ watch(
   color: var(--color-ink);
   font: inherit;
 }
-.mail-field input:focus-visible {
-  outline: 2px solid var(--color-brand-ink);
-  outline-offset: 2px;
+.mail-field input:focus {
+  outline: none;
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .mail-proxy-input {
   flex: 1;
@@ -820,9 +820,10 @@ watch(
   font: inherit;
   font-size: var(--font-size-label);
 }
-.mail-proxy-input:focus-visible {
-  outline: 2px solid var(--color-brand-ink);
-  outline-offset: 2px;
+.mail-proxy-input:focus {
+  outline: none;
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .mail-proxy-input[readonly] {
   background: var(--color-surface-muted);
@@ -899,7 +900,7 @@ watch(
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--color-muted);
-  font-size: var(--font-size-caption);
+  font-size: var(--font-size-label);
   text-align: right;
 }
 </style>

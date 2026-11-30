@@ -90,7 +90,7 @@ function validateSettings(patch: SettingsPatch): SettingsPatch {
   if (patch.petName !== undefined) {
     const name = patch.petName.trim()
     if (!name || name.length > 20)
-      throw new Error('宠物名字需要在 1-20 字之间。')
+      throw new Error('桌宠名字需要在 1-20 字之间。')
     next.petName = name
   }
   if (patch.theme !== undefined) {

@@ -524,9 +524,10 @@ function openOutput(outputId: string): void {
   color: var(--color-ink);
   font: inherit;
 }
-.convert-password input:focus-visible {
-  outline: 2px solid var(--color-brand-ink);
-  outline-offset: 2px;
+.convert-password input:focus {
+  outline: none;
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .convert-output {
   margin: 12px 0 0;

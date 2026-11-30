@@ -1,7 +1,7 @@
 {
   "name": "mqmz-desktop-pet",
   "productName": "毛趣萌仔",
-  "version": "1.0.10",
+  "version": "1.0.11",
   "private": true,
   "type": "module",
   "main": "out/main/index.js",
@@ -13,7 +13,7 @@
     "url": "https://github.com/qimei-it/maoqumengzai-desktop-pet.git"
   },
   "scripts": {
-    "dev": "node scripts/set-dev-app-name.mjs && electron-vite dev",
+    "dev": "node scripts/set-dev-app-name.mjs && electron-vite dev --watch",
     "typecheck": "vue-tsc --noEmit",
     "build": "npm run check:design && npm run check:icons && npm run typecheck && electron-vite build",
     "check:icons": "node scripts/check-icons.mjs",

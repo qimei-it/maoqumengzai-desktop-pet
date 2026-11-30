@@ -1,6 +1,7 @@
 /** Built-in desktop pet art styles and their per-species pose prompts. */
 
 import watercolor from './pet-styles/mqmz-watercolor.json'
+import retroPixel from './pet-styles/mqmz-retro-pixel.json'
 import {
   petSpeciesGroup,
   type PetSpecies,
@@ -48,6 +49,10 @@ export type PetStyle = {
     padding: number
     /** Appended to every variant so transparency and margin rules live once. */
     commonSuffix: string
+    /** Proportions are designed once, when the base character is generated. */
+    baseSuffix: string
+    /** Derived states edit the approved base without redesigning proportions. */
+    poseSuffix: string
   }
   states: PetStyleState[]
 }
@@ -60,9 +65,11 @@ export type ResolvedPetStyleState = {
   prompt: string
 }
 
-export const defaultPetStyleId = 'mqmz-watercolor'
+export const petStyleIds = ['mqmz-watercolor', 'mqmz-retro-pixel'] as const
+export type PetStyleId = (typeof petStyleIds)[number]
+export const defaultPetStyleId: PetStyleId = 'mqmz-watercolor'
 
-const styles: PetStyle[] = [watercolor as PetStyle]
+const styles: PetStyle[] = [watercolor as PetStyle, retroPixel as PetStyle]
 
 export function getPetStyle(id = defaultPetStyleId): PetStyle {
   return styles.find((style) => style.id === id) ?? (watercolor as PetStyle)
@@ -94,6 +101,8 @@ export function resolvePetStyleState(
     id: state.id,
     label: variant.label,
     reference: state.reference,
-    prompt: `${variant.prompt}${style.source.commonSuffix}`,
+    prompt: id === 'base'
+      ? `${variant.prompt}${style.source.baseSuffix}${style.source.commonSuffix}`
+      : `${style.source.poseSuffix}${variant.prompt}${style.source.commonSuffix}`,
   }
 }

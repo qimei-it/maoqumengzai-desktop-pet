@@ -142,3 +142,55 @@ export async function normalizePetImage(
     bounds: output.bounds ?? { left, top, width, height },
   }
 }
+
+/** Normalize a set using one transform so poses retain their relative scale. */
+export async function normalizePetImageSet(
+  buffers: Buffer[],
+  options: { size?: number; edge?: number } = {},
+): Promise<NormalizedPetImage[]> {
+  if (!buffers.length) return []
+  const size = options.size ?? 448
+  const inset = Math.round(size * (options.edge ?? 0.04))
+  const safe = size - 2 * inset
+  const analyses = await Promise.all(buffers.map(analyzePetImage))
+  const base = analyses[0]!
+  for (const item of analyses) {
+    if (!item.bounds) throw new Error('图片没有可见内容。')
+    if (!item.hasAlphaChannel || !item.hasTransparentPixels)
+      throw new Error('图片没有真实透明通道。')
+    if (item.width !== base.width || item.height !== base.height)
+      throw new Error('桌宠状态图片尺寸不一致。')
+  }
+  const bounds = analyses.map(item => item.bounds!)
+  const left = Math.min(...bounds.map(item => item.left))
+  const right = Math.max(...bounds.map(item => item.left + item.width))
+  const unionWidth = right - left
+  const unionHeight = Math.max(...bounds.map(item => item.height))
+  const scale = Math.min(safe / unionWidth, safe / unionHeight)
+  const width = Math.max(1, Math.round(unionWidth * scale))
+  const height = Math.max(1, Math.round(unionHeight * scale))
+  const baseBounds = base.bounds!
+  const baseCenterX = baseBounds.left + baseBounds.width / 2
+  const x = Math.max(inset, Math.min(size - inset - width,
+    Math.round(size / 2 - (baseCenterX - left) * scale)))
+  const y = size - inset - height
+  return Promise.all(buffers.map(async (buffer, index) => {
+    const current = bounds[index]!
+    const targetWidth = Math.max(1, Math.round(current.width * scale))
+    const targetHeight = Math.max(1, Math.round(current.height * scale))
+    const targetX = Math.max(0, Math.min(size - targetWidth,
+      x + Math.round((current.left - left) * scale)))
+    const targetY = y + height - targetHeight
+    const image = await sharp(buffer).ensureAlpha()
+      .extract(current)
+      .resize({ width: targetWidth, height: targetHeight, fit: 'fill' })
+      .png().toBuffer()
+    const normalized = await sharp(image).extend({
+      left: targetX, right: size - targetX - targetWidth,
+      top: targetY, bottom: size - targetY - targetHeight,
+      background: { r: 0, g: 0, b: 0, alpha: 0 },
+    }).png().toBuffer()
+    const output = await analyzePetImage(normalized)
+    return { buffer: normalized, analysis: analyses[index]!, size, bounds: output.bounds! }
+  }))
+}

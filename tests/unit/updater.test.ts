@@ -37,8 +37,63 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   updater.disposeUpdater()
+  vi.useRealTimers()
   vi.unstubAllGlobals()
   await rm(mock.root, { recursive: true, force: true })
+})
+
+describe('automatic update reminders', () => {
+  test('checks after startup, reminds once per version and keeps checking without downloading', async () => {
+    vi.useFakeTimers()
+    let version = '1.0.8'
+    const fetch = vi.fn(async (_url: string | URL) => Response.json({ ...manifest(), version }))
+    vi.stubGlobal('fetch', fetch)
+    const available = vi.fn()
+    updater.initUpdater(vi.fn(), undefined, undefined, available)
+    await vi.advanceTimersByTimeAsync(14_999)
+    expect(fetch).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(available).toHaveBeenCalledExactlyOnceWith('1.0.8')
+    expect((await updater.updateSnapshot()).status).toBe('available')
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000)
+    expect(fetch).toHaveBeenCalledTimes(2)
+    expect(available).toHaveBeenCalledTimes(1)
+    version = '1.0.9'
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000)
+    expect(available).toHaveBeenLastCalledWith('1.0.9')
+    expect(available).toHaveBeenCalledTimes(2)
+    expect(fetch.mock.calls.every(([url]) => String(url).includes('latest.json'))).toBe(true)
+    expect(mock.openPath).not.toHaveBeenCalled()
+  })
+
+  test('retries a network failure quietly and then reminds for the new version', async () => {
+    vi.useFakeTimers()
+    const fetch = vi.fn().mockRejectedValueOnce(new Error('offline')).mockImplementation(async () => Response.json(manifest()))
+    vi.stubGlobal('fetch', fetch)
+    const available = vi.fn()
+    const message = vi.fn()
+    updater.initUpdater(vi.fn(), message, undefined, available)
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(updater.updateSnapshot().status).toBe('error')
+    expect(available).not.toHaveBeenCalled()
+    expect(message).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000)
+    expect(available).toHaveBeenCalledExactlyOnceWith('1.0.8')
+  })
+
+  test('does not remind when up to date and cancels scheduled checks on exit', async () => {
+    vi.useFakeTimers()
+    const fetch = vi.fn(async () => Response.json({ ...manifest(), version: '1.0.7' }))
+    vi.stubGlobal('fetch', fetch)
+    const available = vi.fn()
+    updater.initUpdater(vi.fn(), undefined, undefined, available)
+    await vi.advanceTimersByTimeAsync(15_000)
+    expect(updater.updateSnapshot().status).toBe('up-to-date')
+    expect(available).not.toHaveBeenCalled()
+    updater.disposeUpdater()
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000)
+    expect(fetch).toHaveBeenCalledTimes(1)
+  })
 })
 
 describe('update download', () => {

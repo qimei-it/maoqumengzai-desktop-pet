@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { Archive, Boxes, ClipboardList, CpuAi, Database, ExternalLink, Info, Mail, Monitor, Palette, PawPrint, Plus, SixteenthNotes } from '@lucide/vue'
+import { Archive, Boxes, ClipboardList, CpuAi, Database, ExternalLink, Info, Mail, Monitor, Palette, PawPrint, PenLine, Plus, SixteenthNotes, Trash } from '@lucide/vue'
 import {
   formatOpenAiAccountStatus,
   formatQuotaClock,
@@ -65,6 +65,7 @@ import ClipboardSettings from './ClipboardSettings.vue'
 import catBase from './assets/pet/ragdoll/base.png'
 import MusicBarPreview from './MusicBarPreview.vue'
 import MailSettings from './MailSettings.vue'
+import MiddleEllipsis from './MiddleEllipsis.vue'
 import PanelHeader from './PanelHeader.vue'
 import SegmentedControl from './SegmentedControl.vue'
 import SelectField from './SelectField.vue'
@@ -72,13 +73,19 @@ import WheelConfigurator from './WheelConfigurator.vue'
 import WheelPreview from './WheelPreview.vue'
 
 const props = defineProps<{ state?: Snapshot; error?: string }>()
-const emit = defineEmits<{ command: [command: Command] }>()
+const emit = defineEmits<{
+  command: [command: Command]
+  editPet: [id: string]
+}>()
+function markPetEditPointer(): void {
+  document.body.dataset.input = 'pointer'
+}
 
 const nav = [
   { id: 'appearance', label: '外观', icon: Palette },
   { id: 'desktop', label: '桌面', icon: Monitor },
   { id: 'data', label: '数据', icon: Database },
-  { id: 'profile', label: '宠物档案', icon: PawPrint },
+  { id: 'profile', label: '桌宠档案', icon: PawPrint },
   { id: 'clipboard', label: '剪贴板', icon: ClipboardList },
   { id: 'shelf', label: '文件置物架', icon: Archive },
   { id: 'conversion', label: '格式转换', icon: Boxes },
@@ -189,7 +196,7 @@ const appDataDescription =
 const petAssetsDescription =
   '删除除当前正在使用的桌宠之外的自定义素材，删除后无法恢复。'
 const bellyDescription =
-  '拖给桌宠「吃掉」的文件，7 天内可在置物架取回，过期后自动删除。'
+  '拖给桌宠「丢掉」的文件，7 天内可在置物架取回，过期后自动删除。'
 const chatModelDescription = '用于智能体对话、工具调用与音乐互动。'
 const imageModelDescription =
   '用于自定义桌宠出图与图像生成，未设置时这些功能不可用。'
@@ -197,7 +204,7 @@ const videoModelDescription = '用于视频生成工具，未设置时该功能�
 const audioModelDescription = '用于智能体语音合成，未设置时该功能不可用。'
 const musicAiDescription = computed(() =>
   textModelConfigured.value
-    ? '根据歌曲信息与歌词生成互动内容，使用「默认对话模型」，可能联网搜索并把歌曲信息与歌词发送给对应供应商。'
+    ? '根据歌曲信息与歌词生成互动内容，使用「默认推理模型」，可能联网搜索并把歌曲信息与歌词发送给对应供应商。'
     : '根据歌曲信息与歌词生成互动内容；需要先在设置中配置一个文本模型。',
 )
 const autoBackupDescription = computed(
@@ -256,11 +263,10 @@ const petProfiles = computed(() =>
     name: pet.name,
     cover: pet.cover ?? catBase,
     active: pet.active,
-    note: pet.active
-      ? `已陪伴 ${props.state?.petStats.daysTogether ?? 0} 天`
-      : pet.id === 'default'
-        ? '内置形象'
-        : (pet.species ?? '自定义形象'),
+    builtin: Boolean(pet.builtin || pet.id === 'default'),
+    note: pet.builtin || pet.id === 'default'
+      ? '内置形象'
+      : `已陪伴 ${props.state?.petStats.daysTogether ?? 0} 天`,
   })),
 )
 const configured = computed(() => Boolean(props.state?.ai.configured))
@@ -291,7 +297,7 @@ const minimaxLatencyClass = computed(() => {
 })
 const volcano = computed(() => props.state?.ai.volcano)
 const volcanoConfigured = computed(() => volcano.value?.configured === true)
-/** 任意一家配置了 Key 就能提供一个文本模型，音乐互动跟随默认对话模型。 */
+/** 任意一家配置了 Key 就能提供一个文本模型，音乐互动跟随默认推理模型。 */
 const textModelConfigured = computed(
   () => configured.value || minimaxConfigured.value || volcanoConfigured.value,
 )
@@ -616,6 +622,12 @@ const aiTestLatencyClass = computed(() => {
   return 'is-slow'
 })
 const bellyCount = computed(() => props.state?.belly.length ?? 0)
+const bellySize = computed(() => {
+  const bytes = (props.state?.belly ?? []).reduce((sum, entry) => sum + entry.size, 0)
+  if (bytes >= 1024 ** 3) return `${(bytes / 1024 ** 3).toFixed(1)} GB`
+  if (bytes >= 1024 ** 2) return `${(bytes / 1024 ** 2).toFixed(1)} MB`
+  return `${bytes ? Math.max(1, Math.round(bytes / 1024)) : 0} KB`
+})
 const shelfInvalidCount = computed(
   () => props.state?.shelfInvalidCount ?? 0,
 )
@@ -1028,9 +1040,7 @@ function onEscape(): void {
             <div class="settings-row">
               <span class="settings-label">数据目录</span>
               <span class="settings-inline settings-path-inline">
-                <span class="settings-path" :title="dataDir">{{
-                  dataDir
-                }}</span>
+                <MiddleEllipsis class="settings-path" :value="dataDir" />
                 <button
                   type="button"
                   class="settings-button primary"
@@ -1109,7 +1119,7 @@ function onEscape(): void {
             </div>
             <div class="settings-row">
               <span class="settings-label-icon">
-                <span class="settings-label">吃掉的文件</span>
+                <span class="settings-label">丢掉的文件</span>
                 <span
                   class="settings-info"
                   tabindex="0"
@@ -1122,7 +1132,7 @@ function onEscape(): void {
                 </span>
               </span>
               <span class="settings-inline">
-                <span class="settings-value">{{ bellyCount }} 项</span>
+                <span class="settings-value">{{ bellyCount }} 项 / {{ bellySize }}</span>
                 <button
                   type="button"
                   class="settings-button danger"
@@ -1180,7 +1190,7 @@ function onEscape(): void {
                 :disabled="backup?.busy"
                 @click="emit('command', { type: 'settings-backup-export' })"
               >
-                {{ backup?.busy ? '处理中…' : '导出…' }}
+                {{ backup?.busy ? '处理中…' : '导出' }}
               </button>
             </div>
             <div class="settings-row">
@@ -1203,7 +1213,7 @@ function onEscape(): void {
                 :disabled="backup?.busy"
                 @click="restoreOpen = !restoreOpen"
               >
-                {{ restoreOpen ? '收起' : '选择备份…' }}
+                {{ restoreOpen ? '收起' : '导入' }}
               </button>
             </div>
             <template v-if="restoreOpen">
@@ -1259,36 +1269,57 @@ function onEscape(): void {
               </button>
             </div>
             <div class="pet-grid">
-              <button
+              <div
                 v-for="pet in petProfiles"
                 :key="pet.id"
-                type="button"
                 class="pet-card"
                 :class="{ 'is-active': pet.active }"
-                :aria-label="
-                  pet.active
-                    ? `打开${pet.name}的宠物档案`
-                    : `切换到${pet.name}`
-                "
-                :aria-current="pet.active ? 'true' : undefined"
-                :title="pet.name"
-                @click="
-                  emit(
-                    'command',
-                    pet.active
-                      ? { type: 'profile-open' }
-                      : { type: 'pet-select', id: pet.id },
-                  )
-                "
               >
-                <span class="pet-cover">
-                  <img :src="pet.cover" alt="" draggable="false" />
-                </span>
+                <button
+                  type="button"
+                  class="pet-select"
+                  :aria-label="`切换到${pet.name}`"
+                  :aria-current="pet.active ? 'true' : undefined"
+                  :title="pet.name"
+                  @click="!pet.active && emit('command', { type: 'pet-select', id: pet.id })"
+                >
+                  <span class="pet-cover">
+                    <img :src="pet.cover" alt="" draggable="false" />
+                  </span>
+                </button>
+                <PenLine
+                  class="pet-edit"
+                  :class="{ 'has-delete': !pet.builtin }"
+                  :size="16"
+                  :stroke-width="2"
+                  role="button"
+                  tabindex="0"
+                  :aria-label="`编辑${pet.name}的桌宠档案`"
+                  :title="pet.active ? '编辑档案' : '切换并编辑档案'"
+                  @pointerdown="markPetEditPointer"
+                  @click="emit('editPet', pet.id)"
+                  @keydown.enter.prevent="emit('editPet', pet.id)"
+                  @keydown.space.prevent="emit('editPet', pet.id)"
+                />
+                <Trash
+                  v-if="!pet.builtin"
+                  class="pet-delete"
+                  :size="16"
+                  :stroke-width="2"
+                  role="button"
+                  tabindex="0"
+                  :aria-label="`删除${pet.name}的桌宠档案`"
+                  title="删除桌宠"
+                  @pointerdown="markPetEditPointer"
+                  @click="emit('command', { type: 'pet-delete', id: pet.id })"
+                  @keydown.enter.prevent="emit('command', { type: 'pet-delete', id: pet.id })"
+                  @keydown.space.prevent="emit('command', { type: 'pet-delete', id: pet.id })"
+                />
                 <span class="pet-card-meta">
-                  <span class="pet-card-name">{{ pet.name }}</span>
+                  <span class="pet-card-name" :title="pet.name">{{ pet.name }}</span>
                   <span class="pet-card-days">{{ pet.note }}</span>
                 </span>
-              </button>
+              </div>
             </div>
           </template>
 
@@ -1359,9 +1390,7 @@ function onEscape(): void {
             <div class="settings-row">
               <span class="settings-label">截图目录</span>
               <span class="settings-inline settings-path-inline">
-                <span class="settings-path" :title="shelfFolderTitle">{{
-                  shelfFolderLabel
-                }}</span>
+                <MiddleEllipsis class="settings-path" :value="shelfFolderLabel" :title="shelfFolderTitle" />
                 <button
                   type="button"
                   class="settings-button"
@@ -2305,9 +2334,9 @@ function onEscape(): void {
                 {{ volcanoModelsError || '暂无可用模型。' }}
               </p>
             </div>
-            <div class="settings-row">
+            <div class="settings-row settings-default-model-row">
               <span class="settings-label-icon">
-                <span class="settings-label">默认对话模型</span>
+                <span class="settings-label">默认推理模型</span>
                 <span
                   class="settings-info"
                   tabindex="0"
@@ -2321,8 +2350,7 @@ function onEscape(): void {
               </span>
               <SelectField
                 :model-value="settings.agentDefaultChatModel"
-                aria-label="默认对话模型"
-                min-width="200px"
+                aria-label="默认推理模型"
                 @update:model-value="
                   value =>
                     update({
@@ -2348,7 +2376,7 @@ function onEscape(): void {
                 </optgroup>
               </SelectField>
             </div>
-            <div class="settings-row">
+            <div class="settings-row settings-default-model-row">
               <span class="settings-label-icon">
                 <span class="settings-label">默认图像模型</span>
                 <span
@@ -2365,7 +2393,6 @@ function onEscape(): void {
               <SelectField
                 :model-value="settings.aiImageModel"
                 aria-label="默认图像模型"
-                min-width="200px"
                 @update:model-value="
                   value => update({ aiImageModel: value as AgentModelId | '' })
                 "
@@ -2386,7 +2413,7 @@ function onEscape(): void {
                 </optgroup>
               </SelectField>
             </div>
-            <div class="settings-row">
+            <div class="settings-row settings-default-model-row">
               <span class="settings-label-icon">
                 <span class="settings-label">默认视频模型</span>
                 <span
@@ -2403,7 +2430,6 @@ function onEscape(): void {
               <SelectField
                 :model-value="settings.agentDefaultVideoModel"
                 aria-label="默认视频模型"
-                min-width="200px"
                 @update:model-value="
                   value =>
                     update({
@@ -2427,7 +2453,7 @@ function onEscape(): void {
                 </optgroup>
               </SelectField>
             </div>
-            <div class="settings-row">
+            <div class="settings-row settings-default-model-row">
               <span class="settings-label-icon">
                 <span class="settings-label">默认音频模型</span>
                 <span
@@ -2444,7 +2470,6 @@ function onEscape(): void {
               <SelectField
                 :model-value="settings.agentDefaultAudioModel"
                 aria-label="默认音频模型"
-                min-width="200px"
                 @update:model-value="
                   value =>
                     update({
@@ -2471,11 +2496,7 @@ function onEscape(): void {
             <div class="settings-row">
               <span class="settings-label">附件保存目录</span>
               <span class="settings-inline settings-path-inline">
-                <span
-                  class="settings-path"
-                  :title="settings.agentAttachmentDir"
-                  >{{ settings.agentAttachmentDir }}</span
-                >
+                <MiddleEllipsis class="settings-path" :value="settings.agentAttachmentDir" />
                 <button
                   type="button"
                   class="settings-button"
@@ -2888,20 +2909,30 @@ function onEscape(): void {
   gap: 8px;
   margin-bottom: var(--space-4);
 }
+.pet-create-button > svg {
+  transform: translateX(calc(-1 * var(--space-1)));
+}
 .pet-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 160px));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 16px;
 }
 .pet-card {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 8px;
+  min-width: 0;
+}
+.pet-select {
+  display: block;
+  width: 100%;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--color-ink);
   text-align: left;
+  cursor: pointer;
 }
 .pet-card.is-active .pet-cover {
   border-color: var(--color-brand-on-soft);
@@ -2924,13 +2955,50 @@ function onEscape(): void {
   height: 82%;
   object-fit: contain;
 }
-.pet-card:hover .pet-cover {
+.pet-select:hover .pet-cover {
   border-color: var(--color-brand);
   background: var(--color-brand-soft);
 }
-.pet-card:focus-visible .pet-cover {
+.pet-select:focus-visible .pet-cover {
   outline: var(--mqmz-focus-ring);
   outline-offset: 2px;
+}
+.pet-select:focus-visible {
+  outline: none;
+}
+.pet-edit,
+.pet-delete {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--color-brand-ink);
+  outline: none;
+  cursor: pointer;
+  transition:
+    color var(--motion-fast) var(--ease-standard),
+    background-color var(--motion-fast) var(--ease-standard);
+}
+.pet-edit.has-delete { right: 32px; }
+.pet-edit:hover,
+.pet-edit:active,
+.pet-delete:hover,
+.pet-delete:active {
+  background: var(--color-brand-soft);
+  color: var(--color-brand-pressed);
+}
+:global(body[data-input='keyboard'] .pet-edit:focus),
+:global(body[data-input='keyboard'] .pet-delete:focus) {
+  outline: var(--mqmz-focus-ring);
+  outline-offset: 1px;
+}
+.pet-edit:active,
+.pet-delete:active {
+  outline: none;
 }
 .pet-card-meta {
   display: flex;
@@ -2955,6 +3023,9 @@ function onEscape(): void {
 }
 @media (prefers-reduced-motion: reduce) {
   .pet-cover {
+    transition: none;
+  }
+  .pet-edit {
     transition: none;
   }
 }
@@ -3064,6 +3135,7 @@ function onEscape(): void {
   min-width: 0;
 }
 .settings-path {
+  flex: 1;
   min-width: 0;
   max-width: 360px;
   overflow: hidden;
@@ -3071,6 +3143,7 @@ function onEscape(): void {
   font-size: var(--font-size-label);
   text-overflow: ellipsis;
   white-space: nowrap;
+  text-align: right;
 }
 .settings-path-inline .settings-button {
   flex: none;
@@ -3125,10 +3198,10 @@ function onEscape(): void {
   font-size: var(--font-size-label);
   outline: none;
 }
-.settings-inline-input:focus-visible {
-  border-color: var(--color-brand);
-  outline: 2px solid var(--color-brand-ink);
-  outline-offset: 2px;
+.settings-inline-input:focus {
+  outline: none;
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .settings-field {
   display: flex;
@@ -3200,7 +3273,7 @@ function onEscape(): void {
   min-width: 0;
   overflow: hidden;
   color: var(--color-danger);
-  font-size: var(--font-size-caption);
+  font-size: var(--font-size-label);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -3210,6 +3283,11 @@ function onEscape(): void {
 .settings-provider-label {
   flex: 0 0 112px;
   width: 112px;
+}
+.settings-default-model-row :deep(.select-field) {
+  /* Match the three provider actions: 10 characters, padding, borders and gaps. */
+  width: 222px;
+  min-width: 0;
 }
 .settings-key-fields {
   display: grid;
@@ -3238,9 +3316,10 @@ function onEscape(): void {
   font: inherit;
   font-size: var(--font-size-label);
 }
-.settings-field input:focus-visible {
-  outline: 2px solid var(--color-brand-ink);
-  outline-offset: 2px;
+.settings-field input:focus {
+  outline: none;
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .settings-group-title {
   margin: 0 0 10px;

@@ -7,6 +7,7 @@ import {
   type HoverAction,
 } from './donut'
 import type { AgentModelId } from './agent-models'
+import { builtinPetById, defaultBuiltinPet } from './pet-builtins'
 
 export const themeIds = ['default', 'halloween', 'christmas'] as const
 export type ThemeId = (typeof themeIds)[number]
@@ -32,9 +33,30 @@ export const themeLabels: Record<ThemeId, string> = {
 }
 
 export type Settings = {
-  version: 2
+  version: 3
   petId: string
   petName: string
+  defaultPetName: string
+  defaultPetAddress: string
+  defaultPetPrompt: string
+  caramelName: string
+  caramelAddress: string
+  caramelPrompt: string
+  xiaokeName: string
+  xiaokeAddress: string
+  xiaokePrompt: string
+  bigfishName: string
+  bigfishAddress: string
+  bigfishPrompt: string
+  hajimiName: string
+  hajimiAddress: string
+  hajimiPrompt: string
+  longniangName: string
+  longniangAddress: string
+  longniangPrompt: string
+  xiaogeName: string
+  xiaogeAddress: string
+  xiaogePrompt: string
   theme: ThemeId
   scale: PetScale
   launchAtLogin: boolean
@@ -66,9 +88,30 @@ export type Settings = {
 export type SettingsState = Omit<Settings, 'version'>
 
 export const defaultSettings: Settings = {
-  version: 2,
+  version: 3,
   petId: '',
   petName: '麻薯',
+  defaultPetName: '麻薯',
+  defaultPetAddress: '主人',
+  defaultPetPrompt: defaultBuiltinPet.presetPrompt,
+  caramelName: '焦糖',
+  caramelAddress: '主人',
+  caramelPrompt: builtinPetById('builtin-caramel')!.presetPrompt,
+  xiaokeName: '小克',
+  xiaokeAddress: '主人',
+  xiaokePrompt: builtinPetById('59fdbcf9-57dd-4859-8683-f33778162c60')!.presetPrompt,
+  bigfishName: '大肥鱼',
+  bigfishAddress: '主人',
+  bigfishPrompt: builtinPetById('6ae0ad73-3654-46ae-a5e7-ae709b93a6dc')!.presetPrompt,
+  hajimiName: '哈机米',
+  hajimiAddress: '主人',
+  hajimiPrompt: builtinPetById('cd30ed72-c093-405e-a34d-1051bcc73d02')!.presetPrompt,
+  longniangName: '龙娘',
+  longniangAddress: '主人',
+  longniangPrompt: builtinPetById('5ae600a6-b143-4dd3-8715-971356960b3f')!.presetPrompt,
+  xiaogeName: '小格',
+  xiaogeAddress: '主人',
+  xiaogePrompt: builtinPetById('e730f813-34ff-4850-8b80-87ad4a2fe7b9')!.presetPrompt,
   theme: 'default',
   scale: 1,
   launchAtLogin: false,

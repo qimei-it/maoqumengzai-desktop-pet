@@ -343,13 +343,21 @@ function onHeaderDoubleClick(event: MouseEvent): void {
     toggleDefault()
   }, 220)
 }
+const copyingCode = ref(false)
 async function copyCode(): Promise<void> {
-  if (!selected.value?.code || codeExpired.value) return
+  if (!selected.value?.code || codeExpired.value || copyingCode.value) return
+  copyingCode.value = true
   try {
-    await navigator.clipboard.writeText(selected.value.code)
+    const result = await window.mqmz?.command({ type: 'mail-copy-code' })
+    if (!result?.ok) {
+      pushToast(result?.error ?? '复制验证码失败', 'error')
+      return
+    }
     pushToast('验证码已复制', 'success')
   } catch {
     pushToast('复制验证码失败', 'error')
+  } finally {
+    copyingCode.value = false
   }
 }
 function size(bytes: number): string {
@@ -430,7 +438,7 @@ watch(
                 :disabled="panel?.loading"
                 @click="refresh"
               >
-                <RefreshCw :size="15" :stroke-width="2" aria-hidden="true" />
+                <RefreshCw :size="12" :stroke-width="2" aria-hidden="true" />
               </button>
             </div>
             <div class="mail-accounts-head-actions">
@@ -442,7 +450,7 @@ watch(
                 :disabled="!accounts.length"
                 @click="openCompose"
               >
-                <PenLine :size="15" :stroke-width="2" aria-hidden="true" />
+                <PenLine :size="12" :stroke-width="2" aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -451,7 +459,7 @@ watch(
                 title="添加邮箱账户"
                 @click="openMailSettings"
               >
-                <MailPlus :size="15" :stroke-width="2" aria-hidden="true" />
+                <MailPlus :size="12" :stroke-width="2" aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -460,74 +468,76 @@ watch(
                 title="邮件设置"
                 @click="openMailSettings"
               >
-                <Settings :size="15" :stroke-width="2" aria-hidden="true" />
+                <Settings :size="12" :stroke-width="2" aria-hidden="true" />
               </button>
             </div>
           </div>
-          <div
-            v-for="item in accounts"
-            :key="item.id"
-            class="mail-account-group"
-          >
-            <button
-              type="button"
-              class="mail-account"
-              :class="{ active: item.id === accountId }"
-              @click="selectAccount(item.id)"
+          <div class="mail-account-list">
+            <div
+              v-for="item in accounts"
+              :key="item.id"
+              class="mail-account-group"
             >
-              <MailProviderIcon :provider="item.provider" />
-              <span class="mail-account-label" :title="mailAccountLabel(item)">{{
-                mailAccountLabel(item)
-              }}</span>
-              <span
-                v-if="item.unread && (state?.mail.config.unreadBadge ?? true)"
-                class="mail-unread"
-                :class="badgeShape(item.unread)"
-                :title="`${item.unread} 封未读`"
-                >{{ formatMailBadge(item.unread) }}</span
+              <button
+                type="button"
+                class="mail-account"
+                :class="{ active: item.id === accountId }"
+                @click="selectAccount(item.id)"
               >
-            </button>
-            <button
-              v-if="draftsFor(item.id).length"
-              type="button"
-              class="mail-folder mail-folder-drafts"
-              :class="{
-                active:
-                  item.id === accountId &&
-                  panel?.folder === mailLocalDraftsFolder,
-              }"
-              title="草稿"
-              @click="selectLocalDrafts(item.id)"
-            >
-              <FileText :size="14" :stroke-width="1.8" aria-hidden="true" />
-              <span class="mail-folder-name">草稿</span>
-              <span class="mail-folder-count">{{
-                draftsFor(item.id).length
-              }}</span>
-            </button>
-            <button
-              v-for="folder in foldersFor(item.id)"
-              :key="`${item.id}:${folder.path}`"
-              type="button"
-              class="mail-folder"
-              :class="{
-                active:
-                  item.id === accountId && folder.path === panel?.folder,
-              }"
-              :title="folder.name"
-              @click="selectFolder(item.id, folder.path)"
-            >
-              <component
-                :is="folderIcon(folder.kind)"
-                :size="14"
-                :stroke-width="1.8"
-                aria-hidden="true"
-              />
-              <span class="mail-folder-name">{{ folder.name }}</span>
-              <span v-if="folder.total" class="mail-folder-count">{{
-                folder.total
-              }}</span>
-            </button>
+                <MailProviderIcon :provider="item.provider" />
+                <span class="mail-account-label" :title="mailAccountLabel(item)">{{
+                  mailAccountLabel(item)
+                }}</span>
+                <span
+                  v-if="item.unread && (state?.mail.config.unreadBadge ?? true)"
+                  class="mail-unread"
+                  :class="badgeShape(item.unread)"
+                  :title="`${item.unread} 封未读`"
+                  >{{ formatMailBadge(item.unread) }}</span
+                >
+              </button>
+              <button
+                v-if="draftsFor(item.id).length"
+                type="button"
+                class="mail-folder mail-folder-drafts"
+                :class="{
+                  active:
+                    item.id === accountId &&
+                    panel?.folder === mailLocalDraftsFolder,
+                }"
+                title="草稿"
+                @click="selectLocalDrafts(item.id)"
+              >
+                <FileText :size="14" :stroke-width="1.8" aria-hidden="true" />
+                <span class="mail-folder-name">草稿</span>
+                <span class="mail-folder-count">{{
+                  draftsFor(item.id).length
+                }}</span>
+              </button>
+              <button
+                v-for="folder in foldersFor(item.id)"
+                :key="`${item.id}:${folder.path}`"
+                type="button"
+                class="mail-folder"
+                :class="{
+                  active:
+                    item.id === accountId && folder.path === panel?.folder,
+                }"
+                :title="folder.name"
+                @click="selectFolder(item.id, folder.path)"
+              >
+                <component
+                  :is="folderIcon(folder.kind)"
+                  :size="14"
+                  :stroke-width="1.8"
+                  aria-hidden="true"
+                />
+                <span class="mail-folder-name">{{ folder.name }}</span>
+                <span v-if="folder.total" class="mail-folder-count">{{
+                  folder.total
+                }}</span>
+              </button>
+            </div>
           </div>
         </aside>
         <section class="mail-list" aria-label="邮件列表">
@@ -547,84 +557,86 @@ watch(
               @input="onSearch"
             />
           </label>
-          <div v-if="panel?.error" class="mail-error" role="alert">
-            <span>{{ panel.error }}</span>
-            <div class="mail-error-actions">
+          <div class="mail-messages">
+            <div v-if="panel?.error" class="mail-error" role="alert">
+              <span>{{ panel.error }}</span>
+              <div class="mail-error-actions">
+                <button
+                  type="button"
+                  class="settings-button primary"
+                  @click="needsAuth ? openMailSettings() : refresh()"
+                >
+                  {{ needsAuth ? '重新授权' : '重试' }}
+                </button>
+              </div>
+            </div>
+            <div
+              v-for="message in messages"
+              :key="message.uid"
+              class="mail-message-row"
+            >
               <button
                 type="button"
-                class="settings-button primary"
-                @click="needsAuth ? openMailSettings() : refresh()"
+                class="mail-message"
+                :class="{ active: selected?.uid === message.uid }"
+                @click="selectMessage(message, $event)"
+                @keydown="onMessageKeydown(message, $event)"
               >
-                {{ needsAuth ? '重新授权' : '重试' }}
+                <span class="mail-message-top">
+                  <span class="mail-from">{{ message.fromName || message.fromAddress || '未知发件人' }}</span>
+                  <span class="mail-date">{{ formatMailListDate(message.date) }}</span>
+                </span>
+                <span class="mail-subject">
+                  <span v-if="message.unread" class="mail-dot" />
+                  {{ message.subject }}
+                  <Paperclip v-if="message.hasAttachments" :size="12" :stroke-width="2" aria-hidden="true" />
+                </span>
+                <span v-if="message.snippet" class="mail-snippet">{{ message.snippet }}</span>
               </button>
             </div>
-          </div>
-          <div
-            v-for="message in messages"
-            :key="message.uid"
-            class="mail-message-row"
-          >
-            <button
-              type="button"
-              class="mail-message"
-              :class="{ active: selected?.uid === message.uid }"
-              @click="selectMessage(message, $event)"
-              @keydown="onMessageKeydown(message, $event)"
+            <div
+              v-for="draft in localDrafts"
+              :key="draft.id"
+              class="mail-draft-row"
+              role="button"
+              tabindex="0"
+              @click="openDraft(draft)"
+              @keydown.enter.prevent="openDraft(draft)"
             >
-              <span class="mail-message-top">
-                <span class="mail-from">{{ message.fromName || message.fromAddress || '未知发件人' }}</span>
-                <span class="mail-date">{{ formatMailListDate(message.date) }}</span>
+              <span class="mail-draft-meta">
+                <span class="mail-draft-to">{{
+                  draft.to || '未填写收件人'
+                }}</span>
+                <span class="mail-draft-subject">{{
+                  draft.subject || '(无主题)'
+                }}</span>
               </span>
-              <span class="mail-subject">
-                <span v-if="message.unread" class="mail-dot" />
-                {{ message.subject }}
-                <Paperclip v-if="message.hasAttachments" :size="12" :stroke-width="2" aria-hidden="true" />
-              </span>
-              <span v-if="message.snippet" class="mail-snippet">{{ message.snippet }}</span>
+              <button
+                type="button"
+                class="mail-draft-remove"
+                title="删除草稿"
+                aria-label="删除草稿"
+                @click.stop="removeDraft(draft)"
+              >
+                <Trash2 :size="13" :stroke-width="2" aria-hidden="true" />
+              </button>
+            </div>
+            <div
+              v-if="!panel?.loading && !messages.length && !localDrafts.length"
+              class="mail-empty"
+            >
+              {{ panel?.query ? '没有匹配的邮件' : '暂无邮件' }}
+            </div>
+            <button
+              v-if="panel?.hasMore"
+              type="button"
+              class="settings-button mail-more"
+              :disabled="panel?.loading"
+              @click="loadMore"
+            >
+              {{ loadingMore ? '正在加载…' : '加载更多' }}
             </button>
           </div>
-          <div
-            v-for="draft in localDrafts"
-            :key="draft.id"
-            class="mail-draft-row"
-            role="button"
-            tabindex="0"
-            @click="openDraft(draft)"
-            @keydown.enter.prevent="openDraft(draft)"
-          >
-            <span class="mail-draft-meta">
-              <span class="mail-draft-to">{{
-                draft.to || '未填写收件人'
-              }}</span>
-              <span class="mail-draft-subject">{{
-                draft.subject || '(无主题)'
-              }}</span>
-            </span>
-            <button
-              type="button"
-              class="mail-draft-remove"
-              title="删除草稿"
-              aria-label="删除草稿"
-              @click.stop="removeDraft(draft)"
-            >
-              <Trash2 :size="13" :stroke-width="2" aria-hidden="true" />
-            </button>
-          </div>
-          <div
-            v-if="!panel?.loading && !messages.length && !localDrafts.length"
-            class="mail-empty"
-          >
-            {{ panel?.query ? '没有匹配的邮件' : '暂无邮件' }}
-          </div>
-          <button
-            v-if="panel?.hasMore"
-            type="button"
-            class="settings-button mail-more"
-            :disabled="panel?.loading"
-            @click="loadMore"
-          >
-            {{ loadingMore ? '正在加载…' : '加载更多' }}
-          </button>
         </section>
         <article class="mail-reader">
           <div v-if="readerLoading" class="mail-loading" role="status">
@@ -720,7 +732,7 @@ watch(
               type="button"
               class="mail-code"
               :class="{ expired: codeExpired }"
-              :disabled="codeExpired"
+              :disabled="codeExpired || copyingCode"
               :title="codeExpired ? codeNote : '复制验证码'"
               @click="copyCode"
             >
@@ -813,11 +825,18 @@ watch(
   flex: none;
   display: flex;
   flex-direction: column;
-  gap: 4px;
   min-height: 0;
+  overflow: hidden;
+  border-right: 1px solid var(--color-line);
+}
+.mail-account-list {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 4px;
   overflow-y: auto;
   padding-right: 12px;
-  border-right: 1px solid var(--color-line);
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--color-line) transparent;
@@ -867,15 +886,18 @@ watch(
   font-variant-numeric: tabular-nums;
   text-align: right;
 }
-.mail-accounts-head {
+.mail-accounts-head,
+.mail-list-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  min-height: 28px;
+  flex: none;
+  height: 24px;
   padding: 0 0 0 4px;
   color: var(--color-ink);
   font-size: var(--font-size-label);
   font-weight: 600;
+  line-height: var(--line-height-label);
 }
 .mail-accounts-title {
   display: flex;
@@ -883,11 +905,18 @@ watch(
   gap: 2px;
   min-width: 0;
 }
+.mail-accounts-head {
+  /* Match the list's 12px inset, including the icon's 4px trailing space.
+   * Reserve the same scrollbar gutter on platforms with classic scrollbars. */
+  padding-right: 8px;
+  overflow-y: hidden;
+  scrollbar-gutter: stable;
+  scrollbar-width: thin;
+}
 .mail-accounts-head-actions {
   display: flex;
   align-items: center;
-  gap: 2px;
-  margin-right: -12px;
+  gap: 0;
 }
 .mail-account-add,
 .mail-compose,
@@ -897,8 +926,8 @@ watch(
   place-items: center;
   flex: none;
   width: 28px;
-  height: 28px;
-  min-height: 28px;
+  height: 24px;
+  min-height: 24px;
   padding: 0;
   border: 0;
   border-radius: var(--radius-sm);
@@ -906,11 +935,10 @@ watch(
   color: var(--color-brand-ink);
   cursor: pointer;
 }
-.mail-account-add:hover,
-.mail-compose:hover:not(:disabled),
-.mail-settings:hover,
-.mail-refresh-icon:hover:not(:disabled) {
-  background: var(--color-brand-soft);
+.mail-compose,
+.mail-account-add,
+.mail-settings {
+  width: 20px;
 }
 .mail-compose:disabled,
 .mail-refresh-icon:disabled {
@@ -972,25 +1000,28 @@ watch(
   display: flex;
   flex-direction: column;
   gap: 2px;
-  overflow-y: auto;
+  min-height: 0;
+  overflow: hidden;
   padding-right: 4px;
+}
+.mail-messages {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+  flex-direction: column;
+  gap: 2px;
+  overflow-y: auto;
   scrollbar-gutter: stable;
   scrollbar-width: thin;
   scrollbar-color: var(--color-line) transparent;
 }
 .mail-list-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex: none;
-  padding: 0 4px 8px;
+  padding: 0 4px;
+}
+.mail-list-head > span:last-child {
   color: var(--color-muted);
   font-size: var(--font-size-caption);
-}
-.mail-list-head > span:first-child {
-  color: var(--color-ink);
-  font-size: var(--font-size-label);
-  font-weight: 600;
+  font-weight: normal;
 }
 .mail-search {
   display: flex;
@@ -1014,6 +1045,10 @@ watch(
   font: inherit;
   font-size: var(--font-size-label);
   outline: none;
+}
+.mail-search:focus-within {
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .mail-search input::-webkit-search-cancel-button {
   display: none;
@@ -1148,24 +1183,25 @@ watch(
   scrollbar-width: thin;
   scrollbar-color: var(--color-line) transparent;
 }
-.mail-accounts::-webkit-scrollbar,
-.mail-list::-webkit-scrollbar,
+.mail-accounts-head::-webkit-scrollbar,
+.mail-account-list::-webkit-scrollbar,
+.mail-messages::-webkit-scrollbar,
 .mail-reader::-webkit-scrollbar {
   width: 6px;
 }
-.mail-accounts::-webkit-scrollbar-track,
-.mail-list::-webkit-scrollbar-track,
+.mail-account-list::-webkit-scrollbar-track,
+.mail-messages::-webkit-scrollbar-track,
 .mail-reader::-webkit-scrollbar-track {
   background: transparent;
 }
-.mail-accounts::-webkit-scrollbar-thumb,
-.mail-list::-webkit-scrollbar-thumb,
+.mail-account-list::-webkit-scrollbar-thumb,
+.mail-messages::-webkit-scrollbar-thumb,
 .mail-reader::-webkit-scrollbar-thumb {
   border-radius: 999px;
   background: var(--color-line);
 }
-.mail-accounts::-webkit-scrollbar-thumb:hover,
-.mail-list::-webkit-scrollbar-thumb:hover,
+.mail-account-list::-webkit-scrollbar-thumb:hover,
+.mail-messages::-webkit-scrollbar-thumb:hover,
 .mail-reader::-webkit-scrollbar-thumb:hover {
   background: var(--color-muted);
 }

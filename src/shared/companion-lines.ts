@@ -36,7 +36,7 @@ export function reminderSnoozeLine(
 }
 
 export function fileEatenLine(): string {
-  return '吃掉啦，7 天内到置物架找我'
+  return '丢掉啦，7 天内到置物架找我'
 }
 
 export function fileTransferLine(
@@ -71,6 +71,6 @@ export function todoDoneLine(todo: string): string {
   return text ? `「${text}」完成啦，真棒` : '又完成一件，真棒'
 }
 
-export function mailArrivalLine(): string {
-  return '主人，来邮件啦'
+export function mailArrivalLine(address = '主人'): string {
+  return `${address}，来邮件啦`
 }

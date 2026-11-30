@@ -718,7 +718,27 @@ describe('agent runtime', () => {
     })
     await runtime.send('你好')
     expect(system).toContain('名字：团子')
-    expect(system).toContain('种类：狗')
+    expect(system).toContain('形象绘制参考种类：狗')
+    expect(system).toContain('介绍自己时说明自己是桌宠')
+    expect(system).toContain('绘制参考种类不等于用户指定的身份')
+  })
+
+  test.each([
+    ['麻薯', '布偶猫', '一只布偶猫形象的桌宠'],
+    ['焦糖', '兔子', '一只兔子形象的桌宠'],
+  ])('includes the built-in character description for %s', async (name, species, description) => {
+    let system = ''
+    const { runtime } = await makeRuntime([], [], {
+      getPetProfile: () => ({ id: 'builtin', name, species, description }),
+      stream: async (_key, options) => {
+        const first = options.messages[0]
+        system = typeof first.content === 'string' ? first.content : ''
+        return { text: '好', toolCalls: [] }
+      },
+    })
+    await runtime.send('介绍一下自己')
+    expect(system).toContain(`预置形象：${description}`)
+    expect(system).toContain('介绍自己时说明自己是桌宠')
   })
 
   test('includes the custom pet prompt inside the personality section', async () => {
@@ -728,7 +748,7 @@ describe('agent runtime', () => {
         id: 'pet-1',
         name: '团子',
         species: '狗',
-        prompt: '用朋友的口吻陪我聊天',
+        prompt: '你是一个机器人，用朋友的口吻陪我聊天',
       }),
       stream: async (_key, options) => {
         const first = options.messages[0]
@@ -739,10 +759,40 @@ describe('agent runtime', () => {
     await runtime.send('你好')
     const promptAt = system.indexOf('用朋友的口吻陪我聊天')
     expect(promptAt).toBeGreaterThan(-1)
+    expect(system).toContain('你是一个机器人')
+    expect(system).toContain('可描述桌宠形象、身份')
     expect(system.indexOf('名字：团子')).toBeLessThan(promptAt)
     expect(promptAt).toBeLessThan(
       system.indexOf('不得改变任务判断、工具选择、操作安全规则和事实陈述'),
     )
+  })
+
+  test('reads edited built-in identity and prompt on the next turn', async () => {
+    const profile = {
+      id: 'cd30ed72-c093-405e-a34d-1051bcc73d02',
+      name: '哈机米',
+      address: '主人',
+      prompt: '初始预置提示词',
+    }
+    const systems: string[] = []
+    const { runtime } = await makeRuntime([], [], {
+      getPetProfile: () => profile,
+      stream: async (_key, options) => {
+        const first = options.messages[0]
+        systems.push(typeof first.content === 'string' ? first.content : '')
+        return { text: '好', toolCalls: [] }
+      },
+    })
+    await runtime.send('你好')
+    profile.name = '哈机米新名'
+    profile.address = '姐姐'
+    profile.prompt = '修改后的即时提示词'
+    await runtime.send('再说一次')
+    expect(systems[0]).toContain('初始预置提示词')
+    expect(systems[1]).toContain('哈机米新名')
+    expect(systems[1]).toContain('姐姐')
+    expect(systems[1]).toContain('修改后的即时提示词')
+    expect(systems[1]).not.toContain('初始预置提示词')
   })
 
   test('relocates stored media paths when the attachment directory moves', async () => {

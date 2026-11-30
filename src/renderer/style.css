@@ -35,8 +35,7 @@ button:hover {
   background: var(--color-brand-soft);
   border-color: var(--color-brand-highlight);
 }
-button:focus-visible,
-select:focus-visible {
+button:focus-visible {
   outline: 3px solid var(--color-brand-highlight);
   outline-offset: 2px;
 }

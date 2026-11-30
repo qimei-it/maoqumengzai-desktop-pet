@@ -1,5 +1,7 @@
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { z } from 'zod'
+import { maxPetAddressChars, petAddressLength } from '../shared/pet-address'
+import { maxPetPromptChars, petPromptLength } from '../shared/pet-prompt'
 import {
   defaultSettings,
   musicAiDailyLimits,
@@ -91,7 +93,7 @@ function matchesOrder<T extends string>(
 }
 
 function migrateSettings(
-  value: Omit<Settings, 'version'> & { version: 1 | 2 },
+  value: Omit<Settings, 'version'> & { version: 1 | 2 | 3 },
 ): Settings {
   const previousHover = matchesOrder(value.hoverWheelActions, previousHoverActions)
   const previousFile = previousFileOrders.some((order) =>
@@ -100,9 +102,10 @@ function migrateSettings(
   /** v1 shipped MiniMax H3 Image as the default image model. */
   const previousImage =
     value.version === 1 && value.aiImageModel === 'MiniMax-H3-Image'
+  const initializeBuiltinPrompts = value.version < 3
   return {
     ...value,
-    version: 2,
+    version: 3,
     ...(previousHover
       ? { hoverWheelActions: [...defaultSettings.hoverWheelActions] }
       : {}),
@@ -110,6 +113,17 @@ function migrateSettings(
       ? { fileWheelActions: [...defaultSettings.fileWheelActions] }
       : {}),
     ...(previousImage ? { aiImageModel: defaultSettings.aiImageModel } : {}),
+    ...(initializeBuiltinPrompts
+      ? {
+          defaultPetPrompt: value.defaultPetPrompt || defaultSettings.defaultPetPrompt,
+          caramelPrompt: value.caramelPrompt || defaultSettings.caramelPrompt,
+          xiaokePrompt: value.xiaokePrompt || defaultSettings.xiaokePrompt,
+          bigfishPrompt: value.bigfishPrompt || defaultSettings.bigfishPrompt,
+          hajimiPrompt: value.hajimiPrompt || defaultSettings.hajimiPrompt,
+          longniangPrompt: value.longniangPrompt || defaultSettings.longniangPrompt,
+          xiaogePrompt: value.xiaogePrompt || defaultSettings.xiaogePrompt,
+        }
+      : {}),
   }
 }
 
@@ -120,9 +134,30 @@ const modelOfKind = (kind: AgentModelKind) =>
 
 const settingsSchema = z
   .object({
-    version: z.union([z.literal(1), z.literal(2)]),
+    version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
     petId: z.string().trim().max(80).default(''),
     petName: z.string().trim().min(1).max(20).default('麻薯'),
+    defaultPetName: z.string().trim().min(1).max(20).default('麻薯'),
+    defaultPetAddress: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars).default('主人'),
+    defaultPetPrompt: z.string().trim().refine(value => petPromptLength(value) <= maxPetPromptChars).default(defaultSettings.defaultPetPrompt),
+    caramelName: z.string().trim().min(1).max(20).default('焦糖'),
+    caramelAddress: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars).default('主人'),
+    caramelPrompt: z.string().trim().refine(value => petPromptLength(value) <= maxPetPromptChars).default(defaultSettings.caramelPrompt),
+    xiaokeName: z.string().trim().min(1).max(20).default('小克'),
+    xiaokeAddress: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars).default('主人'),
+    xiaokePrompt: z.string().trim().refine(value => petPromptLength(value) <= maxPetPromptChars).default(defaultSettings.xiaokePrompt),
+    bigfishName: z.string().trim().min(1).max(20).default('大肥鱼'),
+    bigfishAddress: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars).default('主人'),
+    bigfishPrompt: z.string().trim().refine(value => petPromptLength(value) <= maxPetPromptChars).default(defaultSettings.bigfishPrompt),
+    hajimiName: z.string().trim().min(1).max(20).default('哈机米'),
+    hajimiAddress: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars).default('主人'),
+    hajimiPrompt: z.string().trim().refine(value => petPromptLength(value) <= maxPetPromptChars).default(defaultSettings.hajimiPrompt),
+    longniangName: z.string().trim().min(1).max(20).default('龙娘'),
+    longniangAddress: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars).default('主人'),
+    longniangPrompt: z.string().trim().refine(value => petPromptLength(value) <= maxPetPromptChars).default(defaultSettings.longniangPrompt),
+    xiaogeName: z.string().trim().min(1).max(20).default('小格'),
+    xiaogeAddress: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars).default('主人'),
+    xiaogePrompt: z.string().trim().refine(value => petPromptLength(value) <= maxPetPromptChars).default(defaultSettings.xiaogePrompt),
     theme: z.enum(themeIds),
     scale: z.union(petScales.map((value) => z.literal(value))),
     launchAtLogin: z.boolean(),
@@ -184,7 +219,11 @@ export async function loadSettingsFile(path: string): Promise<LoadedSettings> {
     const raw = JSON.parse(await readFile(path, 'utf8'))
     const migratedModel = migrateRemovedVolcanoModel(raw?.agentDefaultChatModel)
     const modelUpgraded = migratedModel !== raw?.agentDefaultChatModel
-    const parsed = settingsSchema.parse(modelUpgraded ? { ...raw, agentDefaultChatModel: migratedModel } : raw)
+    const parsed = settingsSchema.parse({
+      ...raw,
+      defaultPetName: raw.defaultPetName ?? (raw.petId ? '麻薯' : raw.petName),
+      ...(modelUpgraded ? { agentDefaultChatModel: migratedModel } : {}),
+    })
     const settings = migrateSettings(parsed)
     return {
       settings,

@@ -163,7 +163,7 @@ if (focusView) document.title = "毛趣萌仔 · 番茄时钟";
 if (focusBadgeView) document.title = "毛趣萌仔 · 计时环";
 if (waterView) document.title = "毛趣萌仔 · 喝水提醒";
 if (breakView) document.title = "毛趣萌仔 · 休息提醒";
-if (profileView) document.title = "毛趣萌仔 · 宠物档案";
+if (profileView) document.title = "毛趣萌仔 · 桌宠档案";
 if (clipboardView) document.title = "毛趣萌仔 · 剪贴板";
 if (todoView) document.title = "毛趣萌仔 · 待办清单";
 const api = window.mqmz;
@@ -280,7 +280,15 @@ async function command(value: Command): Promise<void> {
     if (api) state.value = unwrap(await api.command(value));
   });
 }
-const mailGreeting = mailArrivalLine();
+async function editPetProfile(id: string): Promise<void> {
+  await attempt(async () => {
+    if (!api) return;
+    if ((state.value?.petAssets?.id ?? "default") !== id)
+      state.value = unwrap(await api.command({ type: "pet-select", id }));
+    state.value = unwrap(await api.command({ type: "profile-open" }));
+  });
+}
+const mailGreeting = computed(() => mailArrivalLine(state.value?.petAssets ? state.value.petAssets.address : state.value?.settings.defaultPetAddress));
 async function mailAlertClick(): Promise<void> {
   await command({
     type: state.value?.mailAlert?.code
@@ -291,6 +299,10 @@ async function mailAlertClick(): Promise<void> {
 async function toastOpen(): Promise<void> {
   const action = state.value?.toastAction;
   if (!action) return;
+  if (action.type === "update") {
+    await command({ type: "settings-section", section: "about" });
+    return;
+  }
   await command({
     type: "todo-open",
     todoId: action.todoId,
@@ -493,9 +505,9 @@ function viewportReady(width: number): Promise<void> {
 }
 async function openDonut(mode: "file" | "hover" = "file"): Promise<void> {
   // A new drag may arrive while the previous wheel is fading out.
-  closeToken += 1;
   if (donutOpening) return;
   if (donutOpen.value && !donutClosing.value) return;
+  closeToken += 1;
   donutOpening = true;
   donutMode.value = mode;
   try {
@@ -505,11 +517,16 @@ async function openDonut(mode: "file" | "hover" = "file"): Promise<void> {
   }
 }
 async function openDonutSurface(mode: "file" | "hover"): Promise<void> {
+  const token = closeToken;
   // The window is invisible: resize it first, then mount the ring so no slice
   // is ever drawn outside the window while it changes size.
   await command({ type: "wheel", open: true });
   await viewportReady(donutWindowSize(markerScale.value).width);
-  if (mode === "file" && !dragOver.value) {
+  if (
+    token !== closeToken ||
+    (mode === "file" && !dragOver.value) ||
+    (mode === "hover" && (pointerId !== undefined || Date.now() < hoverSuppressedUntil))
+  ) {
     await command({ type: "wheel", open: false });
     return;
   }
@@ -697,8 +714,8 @@ async function applyDrop(files: File[], action: DropAction): Promise<void> {
 
     if (action === "eat") {
       if (!ids.length && !folderIds.length) {
-        flashMissedFolders(skipped, "未能吃掉");
-        if (!skipped.length) flash("没有可吃掉的文件");
+        flashMissedFolders(skipped, "未能丢掉");
+        if (!skipped.length) flash("没有可丢掉的文件");
         return;
       }
       state.value = unwrap(
@@ -709,7 +726,7 @@ async function applyDrop(files: File[], action: DropAction): Promise<void> {
         }),
       );
       flash(fileEatenLine());
-      flashMissedFolders(skipped, "未能吃掉");
+      flashMissedFolders(skipped, "未能丢掉");
       return;
     }
 
@@ -931,12 +948,16 @@ async function openHoverDonut(): Promise<void> {
   petPose.value = "ponder";
   await openDonut("hover");
   if (!donutOpen.value) {
-    petPose.value = "base";
+    if (pointerId === undefined) petPose.value = "base";
     return;
   }
   await command({ type: "hover-mode", active: true });
 }
 function petPointerMove(event: PointerEvent): void {
+  if (pointerId === event.pointerId && pointerStart) {
+    if (Math.hypot(event.screenX - pointerStart.x, event.screenY - pointerStart.y) > 4)
+      pointerMoved = true;
+  }
   if (
     !petView ||
     dragOver.value ||
@@ -948,15 +969,6 @@ function petPointerMove(event: PointerEvent): void {
   }
   const rect = marker.value?.getBoundingClientRect();
   if (!rect) return;
-  if (pointerId !== undefined && pointerStart) {
-    if (
-      Math.hypot(
-        event.clientX - pointerStart.x,
-        event.clientY - pointerStart.y,
-      ) > 4
-    )
-      pointerMoved = true;
-  }
   const dx = event.clientX - (rect.x + rect.width / 2);
   const dy = event.clientY - (rect.y + rect.height / 2);
   const distance = Math.hypot(dx, dy);
@@ -1079,16 +1091,25 @@ function triggerPoke(): void {
   }, 550);
 }
 function pointerDown(event: PointerEvent): void {
-  if (event.button !== 0 || !api || pointerId !== undefined || donutOpen.value)
+  if (event.button !== 0 || !api || pointerId !== undefined || dragOver.value ||
+    (donutOpen.value && donutMode.value !== "hover"))
     return;
   hoverSuppressedUntil = Date.now() + 600;
   clearHoverTimer();
   event.preventDefault();
   petPose.value = "lifted";
   pointerId = event.pointerId;
-  pointerStart = { x: event.clientX, y: event.clientY };
+  pointerStart = { x: event.screenX, y: event.screenY };
   pointerMoved = false;
   (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
+  // The pointer IPC closes the native wheel before taking the drag origin.
+  // Unmount immediately and invalidate any in-flight opening/closing animation.
+  closeToken += 1;
+  donutOpen.value = false;
+  donutClosing.value = false;
+  donutActive.value = null;
+  donutMode.value = "file";
+  wheelHint.value = "";
   void attempt(async () => {
     unwrap(await api.pointer("down"));
   });
@@ -1882,7 +1903,7 @@ onUnmounted(() => {
       class="bubble-body toast-body"
       :class="{ 'is-actionable': !!state?.toastAction }"
       :role="state?.toastAction ? 'button' : undefined"
-      :title="state?.toastAction ? '打开待办清单' : undefined"
+      :title="state?.toastAction?.type === 'update' ? '查看更新' : state?.toastAction ? '打开待办清单' : undefined"
       @click="toastOpen"
       @mouseenter="toastHover(true)"
       @mouseleave="toastHover(false)"
@@ -2050,6 +2071,7 @@ onUnmounted(() => {
     :state="state"
     :error="error"
     @command="command"
+    @edit-pet="editPetProfile"
   />
 
   <PomodoroPanel

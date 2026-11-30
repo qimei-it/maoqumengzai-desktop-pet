@@ -326,9 +326,10 @@ function undo(): void {
   font: inherit;
   font-size: var(--font-size-body);
 }
-.rename-fields input:focus-visible {
-  outline: var(--mqmz-focus-ring);
-  outline-offset: 2px;
+.rename-fields input:focus {
+  outline: none;
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .rename-fields input:disabled {
   color: var(--color-muted);

@@ -46,7 +46,7 @@ test.beforeAll(async () => {
     '邮件',
     '待办清单',
     '剪贴板',
-    '宠物档案',
+    '桌宠档案',
     '文件转换',
     '批量重命名',
     '番茄时钟',
@@ -146,6 +146,80 @@ test('the create-pet dialog takes focus and closes with Escape', async () => {
 
   await settings.keyboard.press('Escape')
   await expect(dialog).toHaveCount(0)
+})
+
+test('the create-pet custom address fills the select with its counter above', async () => {
+  await settings.emulateMedia({ reducedMotion: 'reduce' })
+  const errors: string[] = []
+  const onError = (error: Error) => errors.push(error.message)
+  settings.on('pageerror', onError)
+  try {
+    await pet.evaluate(() => window.mqmz!.command({ type: 'pet-create-open' }))
+    expect(settings.url()).toContain('view=settings')
+    expect(await settings.title()).toContain('设置')
+    const dialog = settings.getByRole('dialog', { name: '新建桌宠' })
+    await expect(dialog).toBeVisible()
+    await expect(settings.locator('vite-error-overlay')).toHaveCount(0)
+    const select = dialog.getByLabel('TA 对你的称呼', { exact: true })
+    const field = select.locator('..')
+    const label = field.locator('..')
+    const counter = label.locator('.pet-wizard-count')
+    const originalBox = (await field.boundingBox())!
+    await expect(counter).toHaveCount(0)
+
+    await select.selectOption('__custom__')
+    const input = dialog.getByLabel('自定义称呼', { exact: true })
+    await expect(input).toBeFocused()
+    await expect(counter).toHaveText('0 / 16')
+    const inputBox = (await input.boundingBox())!
+    const fieldBox = (await field.boundingBox())!
+    const counterBox = (await counter.boundingBox())!
+    const iconBox = (await field.locator('.select-field-icon').boundingBox())!
+    expect(fieldBox).toEqual(originalBox)
+    expect(Math.abs(inputBox.x - fieldBox.x)).toBeLessThanOrEqual(1)
+    expect(Math.abs(inputBox.width - fieldBox.width)).toBeLessThanOrEqual(2)
+    expect(counterBox.y + counterBox.height).toBeLessThan(fieldBox.y)
+    expect(Math.abs(counterBox.x + counterBox.width - fieldBox.x - fieldBox.width)).toBeLessThanOrEqual(1)
+    expect(Math.abs(iconBox.x + iconBox.width - fieldBox.x - fieldBox.width + 8)).toBeLessThanOrEqual(1)
+    await expect(select).toHaveCSS('opacity', '0')
+    expect(await select.evaluate(element => {
+      const box = element.getBoundingClientRect()
+      return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2) === element
+    })).toBe(true)
+
+    await input.fill('🙂'.repeat(17))
+    await expect(counter).toHaveText('17 / 16')
+    await expect(input).toHaveAttribute('aria-invalid', 'true')
+    await expect(dialog.getByRole('alert')).toHaveText('称呼需填写且最多16个字符')
+    await input.fill('小伙伴')
+    await expect(counter).toHaveText('3 / 16')
+    await expect(input).toHaveAttribute('aria-invalid', 'false')
+    await input.press('Backspace')
+    await expect(input).toHaveValue('小伙')
+    await input.press(process.platform === 'darwin' ? 'Meta+A' : 'Control+A')
+    await input.press('Delete')
+    await expect(input).toHaveValue('')
+    await expect(counter).toHaveText('0 / 16')
+    await input.fill('小伙伴')
+    await settings.screenshot({ path: '/tmp/mqmz-create-custom-address.png' })
+
+    // The native select remains keyboard reachable and owns the arrow hit area.
+    await input.press('Shift+Tab')
+    await expect(select).toBeFocused()
+    await select.selectOption('Sir')
+    await expect(input).toHaveCount(0)
+    await expect(counter).toHaveCount(0)
+    await select.selectOption('__custom__')
+    await expect(input).toBeFocused()
+    await expect(input).toHaveValue('小伙伴')
+    await expect(counter).toHaveText('3 / 16')
+    expect(errors).toEqual([])
+    await settings.keyboard.press('Escape')
+    await expect(dialog).toHaveCount(0)
+  } finally {
+    settings.off('pageerror', onError)
+    await pet.evaluate(() => window.mqmz!.command({ type: 'pet-create-close' }))
+  }
 })
 
 test('segmented tab labels stay bold in every state', async () => {

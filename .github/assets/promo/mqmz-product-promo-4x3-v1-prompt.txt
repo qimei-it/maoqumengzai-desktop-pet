@@ -1,0 +1,21 @@
+Tool: built-in image_gen; transparent_background: false.
+Output: mqmz-product-promo-4x3-v1.png; 1448 x 1086 pixels; exact 4:3.
+Character reference: resources/pet/ragdoll/source/mqmz-ragdoll-character-v1.png.
+UI reference: .github/assets/readme/shot-agent.webp.
+The panel in this promotional illustration is a simplified generated vignette, not an unmodified application screenshot.
+
+Use case: ads-marketing.
+Create ONE finished premium product advertising poster for the Chinese open-source desktop pet project 毛趣萌仔. Landscape canvas EXACT 4:3, ideally 2048×1536. This is a polished traditional print-advertising composition, not a website screenshot or a presentation slide. Main brief: 简洁即美、少即是多、留白、高档、传统广告设计.
+Input image 1: ONLY character identity reference, the actual default pet 麻薯. Preserve exactly its gentle seated pose, large blue eyes, little pink nose, open smiling mouth, cream-white fluffy chest, pale warm-brown ears/face points/paws and huge fluffy tail, rounded proportions, soft watercolor painted art. It must look like this actual desktop pet, not a replacement breed, plush toy, or 3D render. Remove any alpha-preview fringes; the background of the reference is transparent.
+Input image 2: real agent panel, reference ONLY for the actual product UI visual language: cream-white and pale warm-gray panels, restrained coral accents, thin borders, generous rounded corners, simple line icons, sidebar plus conversation and composer. Recompose a very simplified, readable editorial product vignette; do not reproduce the screenshot's long paragraphs, local URLs, project names, technical counters or file details.
+
+Art direction: quietly luxurious, warm, precise Swiss/editorial advertising design softened by the affectionate cat. Warm ivory solid matte background, dark espresso typography, one muted terracotta/coral accent, perhaps very faint warm-gray supporting UI. No gradients, no decorative confetti, no blobs, no excessive floating cards, no glowing technology, no desk/monitor/laptop hardware, no room scenery. Large generous margins, optically aligned grid, at least 40% restful negative space. Flat straight-on composition, subtle contact shadows only under the product vignette.
+
+Composition: small wordmark 毛趣萌仔 at upper left, small MIT 开源 at upper right. Large elegant Chinese sans-serif campaign headline on two lines in the left upper quarter, with beautiful typography and plenty of breathing room:
+认真工作，
+也被好好陪伴。
+Below the headline, in the lower-left to center, a single modest-sized agent panel vignette occupies about 42% of poster width, with a slim simple left rail, a readable chat and composer, inspired by input 2. Panel title 智能体. User chat: 帮我整理今天的待办. Assistant response: 已整理好，先做最重要的一件。. A small task row: 今日待办. Composer placeholder: 让麻薯来帮你工作. Keep it sparse and typographically clear. The panel must be much quieter than the headline and cat.
+The reference cat is the warm emotional hero in the lower-right, about 44% of poster height, fully visible ears/paws/tail; its head is below the top headline line. It can overlap the agent panel edge slightly but must not cover any text. Keep natural watercolor softness and exact identity.
+One SMALL understated focus timer medallion near the cat with text 25:00 and 专注中, and ONE tiny compact music-control strip with a simple play icon and text 一起听歌. Arrange these as part of the same coherent product scene, not a feature-card grid. No headphones added to the cat, no extra animals.
+Bottom footer with ample separation, one single understated line: 智能体协作 · 专注陪伴 · 一起听歌. Small official URL aligned bottom-right: mqmz.qimeistudio.com.
+All Chinese text rendered correctly and cleanly, high contrast, intentional hierarchy. Do not add any other copy, buttons, badges, feature lists, slogans, QR codes or watermarks. Every UI item and feature is a single clear information line; do not put explanatory subtitles below labels. Warm and affectionate without childish cartoon advertising tropes. Production-quality 4:3 product campaign artwork.

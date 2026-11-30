@@ -49,7 +49,7 @@ test.beforeAll(async () => {
   const pick = (title: string): Page =>
     windows.find((item) => item.title.includes(title))!.page
   pet = pick('交互标记')
-  profile = pick('宠物档案')
+  profile = pick('桌宠档案')
   settings = pick('设置')
 })
 
@@ -58,7 +58,7 @@ test.afterAll(async () => {
   await rm(directory, { recursive: true, force: true })
 })
 
-test('companion days show in the pet profile and settings card', async () => {
+test('the profile shows address while companion statistics remain available', async () => {
   await pet.evaluate(() => window.mqmz!.command({ type: 'profile-open' }))
   await expect
     .poll(async () => {
@@ -66,8 +66,9 @@ test('companion days show in the pet profile and settings card', async () => {
       return snapshot.ok && snapshot.value.profileOpen
     })
     .toBe(true)
-  await expect(profile.getByText('已陪伴')).toBeVisible()
-  await expect(profile.getByText('3 天')).toBeVisible()
+  await expect(profile.getByLabel('TA 对你的称呼')).toHaveValue('主人')
+  const snapshot = await pet.evaluate(() => window.mqmz!.snapshot())
+  expect(snapshot.ok && snapshot.value.petStats.daysTogether).toBe(3)
   const layout = await profile.evaluate(() => {
     const surface = document.querySelector<HTMLElement>('.profile-surface')!
     return { clientHeight: surface.clientHeight, scrollHeight: surface.scrollHeight }
@@ -81,7 +82,7 @@ test('companion days show in the pet profile and settings card', async () => {
   await settings.evaluate(() =>
     window.mqmz!.command({ type: 'settings-section', section: 'profile' }),
   )
-  await expect(settings.getByText('已陪伴 3 天')).toBeVisible()
+  await expect(settings.locator('.pet-card-days')).toHaveText(['内置形象', '内置形象'])
 })
 
 test('a poke is recorded locally once per second', async () => {

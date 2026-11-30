@@ -2984,10 +2984,10 @@ watch(todoTags, (value) => {
   font: inherit;
   font-size: var(--font-size-body);
 }
-.todo-due-dialog input:focus-visible {
+.todo-due-dialog input:focus {
   outline: none;
-  border-color: var(--color-brand);
-  box-shadow: 0 0 0 3px var(--color-brand-soft);
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .todo-due-actions {
   display: flex;
@@ -3059,10 +3059,10 @@ watch(todoTags, (value) => {
   font: inherit;
   font-size: var(--font-size-body);
 }
-.todo-editor-name input:focus-visible {
+.todo-editor-name input:focus {
   outline: none;
-  border-color: var(--color-brand);
-  box-shadow: 0 0 0 3px var(--color-brand-soft);
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .todo-editor-label {
   color: var(--color-muted);

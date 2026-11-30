@@ -35,7 +35,7 @@ describe('companion lines', () => {
   })
 
   test('file actions read as the pet acting on the user behalf', () => {
-    expect(fileEatenLine()).toBe('吃掉啦，7 天内到置物架找我')
+    expect(fileEatenLine()).toBe('丢掉啦，7 天内到置物架找我')
     expect(saveCopyLine()).toBe('副本保存好啦')
     expect(fileTransferLine('copy', '报告.pdf', 1, '归档')).toBe(
       '我把「报告.pdf」复制到「归档」啦',

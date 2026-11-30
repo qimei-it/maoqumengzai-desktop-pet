@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import {
   analyzePetImage,
   normalizePetImage,
+  normalizePetImageSet,
 } from '../../src/main/pet-image'
 
 async function canvas(
@@ -85,5 +86,44 @@ describe('pet image normalization', () => {
   test('rejects empty images', async () => {
     const buffer = await canvas(1024, 1024, undefined, 0)
     await expect(normalizePetImage(buffer)).rejects.toThrow('没有可见内容')
+  })
+
+  test('keeps the same scale and position across poses with an extra prop', async () => {
+    const base = await canvas(1024, 1024, { left: 412, top: 200, width: 200, height: 600 })
+    const pose = await sharp(base).composite([{
+      input: { create: { width: 100, height: 140, channels: 4, background: { r: 255, g: 0, b: 0, alpha: 1 } } },
+      left: 200, top: 650,
+    }]).png().toBuffer()
+    const [a, b] = await normalizePetImageSet([base, pose])
+    const first = await sharp(a!.buffer).raw().toBuffer()
+    const second = await sharp(b!.buffer).raw().toBuffer()
+    let matching = 0
+    let mismatches = 0
+    for (let i = 0; i < first.length; i += 4) {
+      if (first[i + 3] === 255) {
+        if (!second.subarray(i, i + 4).equals(first.subarray(i, i + 4))) mismatches += 1
+        matching += 1
+      }
+    }
+    expect(matching).toBeGreaterThan(1000)
+    // Independent pixel rounding may move the edge by one display pixel.
+    expect(mismatches / matching).toBeLessThan(0.03)
+    expect(b!.bounds.left).toBeLessThan(a!.bounds.left)
+    expect(a!.bounds.top).toBeGreaterThanOrEqual(0)
+    expect(b!.bounds.left).toBeGreaterThanOrEqual(0)
+    expect(b!.bounds.top + b!.bounds.height).toBeLessThanOrEqual(448)
+  })
+
+  test('rejects mismatched source dimensions in a pose set', async () => {
+    const a = await canvas(1024, 1024, { left: 10, top: 10, width: 20, height: 20 })
+    const b = await canvas(512, 512, { left: 10, top: 10, width: 20, height: 20 })
+    await expect(normalizePetImageSet([a, b])).rejects.toThrow('尺寸不一致')
+  })
+
+  test('aligns vertically shifted poses to a common bottom anchor', async () => {
+    const a = await canvas(1024, 1024, { left: 412, top: 100, width: 200, height: 600 })
+    const b = await canvas(1024, 1024, { left: 412, top: 250, width: 200, height: 600 })
+    const [first, second] = await normalizePetImageSet([a, b])
+    expect(first!.bounds).toEqual(second!.bounds)
   })
 })

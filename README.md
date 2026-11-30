@@ -100,6 +100,8 @@ node node_modules/electron/install.js
 npm run dev
 ```
 
+开发命令同时监听主进程与 preload：主进程改动后自动重启 Electron，preload 改动后重载窗口，避免界面已更新但本地接口仍为旧版本。
+
 打包：
 
 ```sh

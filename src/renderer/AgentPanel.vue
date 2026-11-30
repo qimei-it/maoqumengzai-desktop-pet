@@ -5559,7 +5559,8 @@ function statusLabel(status: string): string {
   color: var(--color-muted);
 }
 .agent-session-search:focus-within {
-  border-color: var(--color-brand);
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .agent-session-search input {
   flex: 1;
@@ -8031,9 +8032,10 @@ function statusLabel(status: string): string {
   font: inherit;
   font-size: var(--font-size-body);
 }
-.agent-key-input:focus-visible {
-  outline: var(--mqmz-focus-ring);
-  outline-offset: 1px;
+.agent-key-input:focus {
+  outline: none;
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .agent-setup-actions {
   display: flex;
@@ -8194,7 +8196,8 @@ function statusLabel(status: string): string {
   color: var(--color-muted);
 }
 .agent-skills-search:focus-within {
-  border-color: var(--color-brand);
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .agent-skills-search input {
   flex: 1;
@@ -8596,7 +8599,8 @@ function statusLabel(status: string): string {
   color: var(--color-muted);
 }
 .agent-field:focus-within {
-  border-color: var(--color-brand);
+  border-color: var(--color-focus);
+  box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .agent-field input {
   flex: 1;

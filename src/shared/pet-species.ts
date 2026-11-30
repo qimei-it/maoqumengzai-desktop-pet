@@ -1,5 +1,9 @@
 /** Species chosen once when creating a desktop pet; it cannot be edited later. */
 export const petSpeciesOptions = [
+  // 角色形象
+  '机器人',
+  '人物',
+  '卡通形象',
   // 常见
   '猫',
   '狗',
@@ -46,6 +50,7 @@ export const petSpeciesGroups: ReadonlyArray<{
   label: string
   options: readonly PetSpecies[]
 }> = [
+  { label: '角色形象', options: ['机器人', '人物', '卡通形象'] },
   { label: '常见', options: ['猫', '狗', '兔子', '鸟', '仓鼠'] },
   {
     label: '小型异宠',
@@ -76,6 +81,9 @@ export function isPetSpecies(value: unknown): value is PetSpecies {
  * legs, so mammal pose wording fails on them just as badly.
  */
 export const petSpeciesGroupIds = [
+  'robot',
+  'human',
+  'cartoon',
   'mammal',
   'bird',
   'reptile',
@@ -87,6 +95,9 @@ export const petSpeciesGroupIds = [
 export type PetSpeciesGroup = (typeof petSpeciesGroupIds)[number]
 
 const speciesGroupBySpecies: Record<PetSpecies, PetSpeciesGroup> = {
+  机器人: 'robot',
+  人物: 'human',
+  卡通形象: 'cartoon',
   猫: 'mammal',
   狗: 'mammal',
   兔子: 'mammal',

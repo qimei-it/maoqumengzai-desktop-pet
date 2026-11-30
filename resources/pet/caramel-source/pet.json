@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "id": "9a5ae29c-86c7-4cf7-9726-9e0141469931",
+  "name": "焦糖",
+  "styleId": "mqmz-watercolor",
+  "styleName": "麻薯柔和水彩",
+  "styleVersion": 2,
+  "model": "doubao-seedream-5-5-261028",
+  "species": "兔子",
+  "createdAt": 1795677624021,
+  "poses": {
+    "base": "base.png",
+    "blink": "blink.png",
+    "focus": "focus.png",
+    "lifted": "lifted.png",
+    "music": "music.png",
+    "ponder": "ponder.png"
+  }
+}

@@ -33,12 +33,12 @@ async function writeStore(value: Stored): Promise<void> {
   await rename(`${file}.tmp`, file)
 }
 
-function decrypted(value: string | undefined): string | undefined {
+async function decrypted(value: string | undefined): Promise<string | undefined> {
   if (!value) return undefined
   try {
     if (value.startsWith('enc:')) {
-      if (!safeStorage.isEncryptionAvailable()) return undefined
-      return safeStorage.decryptString(Buffer.from(value.slice(4), 'base64'))
+      if (!await safeStorage.isAsyncEncryptionAvailable()) return undefined
+      return (await safeStorage.decryptStringAsync(Buffer.from(value.slice(4), 'base64'))).result
     }
     if (value.startsWith('plain:')) return value.slice(6)
     return undefined
@@ -60,8 +60,8 @@ export async function saveProviderKey(
   apiKey: string,
 ): Promise<void> {
   const stored = await readStore()
-  stored.keys[provider] = safeStorage.isEncryptionAvailable()
-    ? `enc:${safeStorage.encryptString(apiKey).toString('base64')}`
+  stored.keys[provider] = await safeStorage.isAsyncEncryptionAvailable()
+    ? `enc:${(await safeStorage.encryptStringAsync(apiKey)).toString('base64')}`
     : `plain:${apiKey}`
   await writeStore(stored)
 }

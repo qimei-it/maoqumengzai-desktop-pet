@@ -26,12 +26,12 @@ export async function loadMailSecret(
   path: string,
   accountId: string,
 ): Promise<string | undefined> {
-  if (!safeStorage.isEncryptionAvailable()) return undefined
+  if (!await safeStorage.isAsyncEncryptionAvailable()) return undefined
   const stored = await readStored(path)
   const value = stored.secrets[accountId]
   if (!value) return undefined
   try {
-    return safeStorage.decryptString(Buffer.from(value, 'base64'))
+    return (await safeStorage.decryptStringAsync(Buffer.from(value, 'base64'))).result
   } catch {
     return undefined
   }
@@ -42,12 +42,10 @@ export async function saveMailSecret(
   accountId: string,
   secret: string,
 ): Promise<void> {
-  if (!safeStorage.isEncryptionAvailable())
+  if (!await safeStorage.isAsyncEncryptionAvailable())
     throw new Error('系统凭据存储不可用，无法保存邮箱授权码。')
   const stored = await readStored(path)
-  stored.secrets[accountId] = safeStorage
-    .encryptString(secret)
-    .toString('base64')
+  stored.secrets[accountId] = (await safeStorage.encryptStringAsync(secret)).toString('base64')
   await writeStored(path, stored)
 }
 

@@ -141,7 +141,7 @@ function commandForSelected(
       </template>
       <section v-if="state?.belly.length" class="pocket-belly">
         <div class="pocket-belly-heading">
-          <strong>肚子里的</strong><span>7 天内可取回</span>
+          <strong>丢掉的文件</strong><span>7 天内可取回</span>
         </div>
         <ul>
           <li v-for="entry in state?.belly.slice(0, 3)" :key="entry.id">

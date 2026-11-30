@@ -3,9 +3,22 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
 import { defaultSettings, petScales, themeIds } from '../../src/shared/settings'
+import { builtinPetDefinitions } from '../../src/shared/pet-builtins'
 import { loadSettingsFile, saveSettingsFile } from '../../src/main/settings'
 
 describe('settings store', () => {
+  test('preserves an older built-in pet rename and keeps it across pet switches', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'mqmz-settings-pet-name-'))
+    const path = join(directory, 'mqmz.settings.json')
+    const { defaultPetName: _defaultName, ...legacy } = defaultSettings
+    await writeFile(path, JSON.stringify({ ...legacy, petName: '团子' }))
+    const loaded = await loadSettingsFile(path)
+    expect(loaded.settings.defaultPetName).toBe('团子')
+    await saveSettingsFile(path, { ...loaded.settings, petId: 'custom-pet', petName: '小鱼' })
+    expect((await loadSettingsFile(path)).settings.defaultPetName).toBe('团子')
+    await writeFile(path, JSON.stringify({ ...legacy, petId: 'custom-pet', petName: '小鱼' }))
+    expect((await loadSettingsFile(path)).settings.defaultPetName).toBe('麻薯')
+  })
   test('defaults are valid and cover every theme and scale', () => {
     expect(themeIds).toContain(defaultSettings.theme)
     expect(petScales).toContain(defaultSettings.scale)
@@ -21,6 +34,33 @@ describe('settings store', () => {
     expect(defaultSettings.aiQuotaEnabled).toBe(true)
     expect(defaultSettings.aiQuotaRefreshMinutes).toBe(5)
     expect(defaultSettings.aiQuotaOpenAIPath).toBe('')
+  })
+
+  test('every built-in pet has a distinct preset prompt', () => {
+    expect(builtinPetDefinitions).toHaveLength(7)
+    expect(new Set(builtinPetDefinitions.map((item) => item.id)).size).toBe(7)
+    expect(new Set(builtinPetDefinitions.map((item) => item.presetPrompt)).size).toBe(7)
+    for (const item of builtinPetDefinitions) {
+      expect(item.presetPrompt.length).toBeGreaterThan(20)
+      expect(defaultSettings[item.promptKey]).toBe(item.presetPrompt)
+    }
+  })
+
+  test('initializes legacy empty built-in prompts once and preserves later edits', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'mqmz-settings-builtin-prompts-'))
+    const path = join(directory, 'mqmz.settings.json')
+    const legacy: Record<string, unknown> = { ...defaultSettings, version: 2 }
+    for (const item of builtinPetDefinitions) legacy[item.promptKey] = ''
+    await writeFile(path, JSON.stringify(legacy))
+    const loaded = await loadSettingsFile(path)
+    expect(loaded.upgraded).toBe(true)
+    expect(loaded.settings.version).toBe(3)
+    for (const item of builtinPetDefinitions)
+      expect(loaded.settings[item.promptKey]).toBe(item.presetPrompt)
+    await saveSettingsFile(path, { ...loaded.settings, defaultPetPrompt: '' })
+    const reloaded = await loadSettingsFile(path)
+    expect(reloaded.upgraded).toBe(false)
+    expect(reloaded.settings.defaultPetPrompt).toBe('')
   })
 
   test('round-trips a saved file atomically', async () => {
@@ -51,7 +91,7 @@ describe('settings store', () => {
       hoverWheelActions: ['agent', 'todo', 'water', 'settings'],
       fileWheelActions: ['stash', 'convert', 'eat', 'ask'],
     })
-    expect(JSON.parse(await readFile(path, 'utf8')).version).toBe(2)
+    expect(JSON.parse(await readFile(path, 'utf8')).version).toBe(3)
   })
 
   test('adds AI quota defaults to an older settings file', async () => {
@@ -88,7 +128,7 @@ describe('settings store', () => {
     )
     const loaded = await loadSettingsFile(path)
     expect(loaded.upgraded).toBe(true)
-    expect(loaded.settings.version).toBe(2)
+    expect(loaded.settings.version).toBe(3)
     expect(loaded.settings.aiImageModel).toBe('Doubao-Seedream-5.5')
     // A deliberate Seedream→MiniMax choice made later survives reloads.
     await saveSettingsFile(path, {

@@ -21,9 +21,10 @@ import {
   petScales,
   themeIds,
 } from '../shared/settings'
-import { petPoseIds } from '../shared/pet-style'
+import { petPoseIds, petStyleIds } from '../shared/pet-style'
 import { maxPetNameChars } from '../shared/pet-name'
 import { maxPetPromptChars } from '../shared/pet-prompt'
+import { maxPetAddressChars, petAddressLength } from '../shared/pet-address'
 import { petSpeciesOptions } from '../shared/pet-species'
 import {
   hoverActions,
@@ -710,6 +711,7 @@ export const commandSchema = z.discriminatedUnion('type', [
       folder: z.string().min(1).max(500),
     })
     .strict(),
+  z.object({ type: z.literal('mail-copy-code') }).strict(),
   z.object({ type: z.literal('mail-alert-copy') }).strict(),
   z.object({ type: z.literal('mail-alert-open') }).strict(),
   z.object({ type: z.literal('mail-alert-dismiss') }).strict(),
@@ -1182,7 +1184,9 @@ export const commandSchema = z.discriminatedUnion('type', [
     .object({
       type: z.literal('pet-create-start'),
       name: z.string().trim().min(1).max(maxPetNameChars),
+      address: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars).optional(),
       species: z.enum(petSpeciesOptions),
+      styleId: z.enum(petStyleIds).optional(),
       prompt: z.string().trim().max(maxPetPromptChars),
     })
     .strict(),
@@ -1193,7 +1197,9 @@ export const commandSchema = z.discriminatedUnion('type', [
     })
     .strict(),
   z.object({ type: z.literal('pet-create-cancel') }).strict(),
+  z.object({ type: z.literal('pet-create-confirm-base') }).strict(),
   z.object({ type: z.literal('pet-create-save') }).strict(),
+  z.object({ type: z.literal('pet-address-save'), address: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars) }).strict(),
   z
     .object({
       type: z.literal('pet-prompt-save'),
@@ -1212,6 +1218,7 @@ export const commandSchema = z.discriminatedUnion('type', [
     })
     .strict(),
   z.object({ type: z.literal('pet-default') }).strict(),
+  z.object({ type: z.literal('pet-delete'), id: z.string().min(1).max(80) }).strict(),
   z
     .object({ type: z.literal('pet-select'), id: z.string().min(1).max(80) })
     .strict(),

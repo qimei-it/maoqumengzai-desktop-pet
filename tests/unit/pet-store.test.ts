@@ -48,6 +48,15 @@ async function writePet(
 }
 
 describe('pet store', () => {
+  test('stores each pet address and accepts legacy records', async () => {
+    const base = await root()
+    const id = 'cccccccc-dddd-4eee-8fff-eeeeeeeeeeee'
+    const record = petRecordFor(id, '团子', getPetStyle(), 'seedream', Date.now(), '狗', '', 'Sir')
+    await writePet(base, id, record)
+    const loaded = await loadPetRecord(base, id)
+    expect(loaded?.address).toBe('Sir')
+    expect(registerPetAssets(base, loaded!).address).toBe('Sir')
+  })
   test('loads a complete saved pet and registers every pose', async () => {
     const base = await root()
     const id = 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee'
@@ -83,6 +92,14 @@ describe('pet store', () => {
     await expect(loadPetRecord(base, id)).resolves.toMatchObject({
       species: '狗',
     })
+  })
+
+  test.each(['机器人', '人物', '卡通形象'] as const)('persists a %s character', async (species) => {
+    const base = await root()
+    const id = 'cccccccc-dddd-4eee-8fff-aaaaaaaaaaaa'
+    const record = petRecordFor(id, '团子', getPetStyle(), 'seedream', Date.now(), species)
+    await writePet(base, id, record)
+    await expect(loadPetRecord(base, id)).resolves.toMatchObject({ species })
   })
 
   test('persists the companion prompt and exposes it on assets', async () => {
