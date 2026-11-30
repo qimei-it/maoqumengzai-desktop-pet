@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
-import { Archive, Boxes, ClipboardList, CpuAi, Database, ExternalLink, Info, Mail, Monitor, Palette, PawPrint, PenLine, Plus, SixteenthNotes, Trash } from '@lucide/vue'
+import { voiceModels, type VoiceModelId } from '../shared/voice-models'
+import { Archive, AudioLines, Boxes, ClipboardList, CpuAi, Database, ExternalLink, Info, Mail, Palette, PawPrint, PenLine, Plus, SixteenthNotes, Trash } from '@lucide/vue'
 import {
   formatOpenAiAccountStatus,
   formatQuotaClock,
@@ -72,6 +73,8 @@ import SelectField from './SelectField.vue'
 import WheelConfigurator from './WheelConfigurator.vue'
 import WheelPreview from './WheelPreview.vue'
 
+const window = globalThis.window
+
 const props = defineProps<{ state?: Snapshot; error?: string }>()
 const emit = defineEmits<{
   command: [command: Command]
@@ -83,17 +86,35 @@ function markPetEditPointer(): void {
 
 const nav = [
   { id: 'appearance', label: '外观', icon: Palette },
-  { id: 'desktop', label: '桌面', icon: Monitor },
   { id: 'data', label: '数据', icon: Database },
   { id: 'profile', label: '桌宠档案', icon: PawPrint },
   { id: 'clipboard', label: '剪贴板', icon: ClipboardList },
   { id: 'shelf', label: '文件置物架', icon: Archive },
   { id: 'conversion', label: '格式转换', icon: Boxes },
+  { id: 'speech', label: '语音识别', icon: AudioLines },
   { id: 'mail', label: '邮件客户端', icon: Mail },
   { id: 'music', label: '音乐播放器', icon: SixteenthNotes },
   { id: 'ai', label: '智能体', icon: CpuAi },
   { id: 'about', label: '关于', icon: Info },
 ] as const
+const speechModels = voiceModels
+const speechActionErrors = ref<Partial<Record<VoiceModelId, string>>>({})
+function speechModelState(id: VoiceModelId) {
+  return props.state?.speech?.models.find(model => model.id === id)
+}
+function speechModelLabel(id: VoiceModelId): string {
+  const status = speechModelState(id)?.status
+  if (status === 'ready') return props.state?.speech?.selectedModel === id ? '正在使用' : '可用'
+  if (status === 'downloading') return '下载中'
+  if (status === 'checking') return '校验中'
+  if (status === 'error') return '不可用'
+  return '未安装'
+}
+async function setupSpeechModel(action: 'download' | 'remove' | 'local' | 'check' | 'apply', model: VoiceModelId) {
+  speechActionErrors.value[model] = ''
+  const result = await window.mqmz?.petVoiceSetup(action, model)
+  if (result && !result.ok) speechActionErrors.value[model] = result.error
+}
 const section = computed<SettingsSection>(
   () => props.state?.settingsSection ?? 'appearance',
 )
@@ -776,6 +797,7 @@ function updateClipboardConfig(patch: Partial<ClipboardConfig>): void {
 }
 function toggle(
   key:
+    | 'speechEnabled'
     | 'launchAtLogin'
     | 'statusBubbles'
     | 'musicBubbles'
@@ -1003,9 +1025,7 @@ function onEscape(): void {
                 />
               </section>
             </div>
-          </template>
 
-          <template v-else-if="section === 'desktop'">
             <div class="settings-row">
               <span id="setting-launch" class="settings-label">开机启动</span>
               <button
@@ -1020,9 +1040,13 @@ function onEscape(): void {
               </button>
             </div>
             <div class="settings-row">
-              <span id="setting-status-bubbles" class="settings-label"
-                >状态提示气泡</span
-              >
+              <span class="settings-label-icon">
+                <span id="setting-status-bubbles" class="settings-label">状态提示气泡</span>
+                <span class="settings-info" tabindex="0" aria-label="显示桌宠的状态、操作反馈和新邮件提示；语音任务结果仍会显示。">
+                  <Info :size="14" :stroke-width="2" aria-hidden="true" />
+                  <span class="settings-tooltip settings-tooltip-above" role="tooltip">显示桌宠的状态、操作反馈和新邮件提示；语音任务结果仍会显示。</span>
+                </span>
+              </span>
               <button
                 type="button"
                 class="settings-switch"
@@ -1460,7 +1484,7 @@ function onEscape(): void {
                 </p>
               </article>
             </div>
-            <h3 class="settings-group-title spaced">可选引擎</h3>
+            <h3 class="settings-group-title spaced settings-section-divider">可选引擎</h3>
             <div class="engine-cards">
               <article
                 v-for="engine in optionalEngines"
@@ -1614,7 +1638,67 @@ function onEscape(): void {
 
               </article>
             </div>
-            <div class="settings-group-head">
+            <div class="settings-group-head settings-section-divider">
+              <h3 class="settings-group-title">第三方许可</h3>
+              <button
+                type="button"
+                class="settings-button primary"
+                @click="emit('command', { type: 'settings-open-licenses' })"
+              >
+                查看
+              </button>
+            </div>
+          </template>
+
+          <template v-else-if="section === 'speech'">
+            <div class="settings-row">
+              <span id="setting-speech-enabled" class="settings-label">语音识别</span>
+              <button
+                type="button"
+                class="settings-switch"
+                role="switch"
+                aria-labelledby="setting-speech-enabled"
+                :aria-checked="settings.speechEnabled"
+                @click="toggle('speechEnabled')"
+              >
+                <span class="settings-switch-thumb" />
+              </button>
+            </div>
+            <div class="settings-row">
+              <span class="settings-label-icon">
+                <span class="settings-label">快捷键</span>
+                <span class="settings-info" tabindex="0" aria-label="按下快捷键开始录音，再次按下结束；说话停顿后也会自动结束。">
+                  <Info :size="14" :stroke-width="2" aria-hidden="true" />
+                  <span class="settings-tooltip" role="tooltip">按下快捷键开始录音，再次按下结束；说话停顿后也会自动结束。</span>
+                </span>
+              </span>
+              <span class="settings-value" :title="state?.speech?.shortcutRegistered === false ? '快捷键未能注册，可能已被其他应用或系统占用' : undefined">{{ state?.runtime.platform === 'darwin' ? 'Option (⌥) + Shift (⇧) + V' : 'Alt + Shift + V' }}{{ state?.speech?.shortcutRegistered === false ? '（注册失败）' : '' }}</span>
+            </div>
+            <h3 class="settings-group-title spaced">外置引擎</h3>
+            <div class="engine-cards">
+              <article v-for="model in speechModels" :key="model.id" class="engine-card" :class="{ installed: speechModelState(model.id)?.status === 'ready' }">
+                <div class="engine-card-head">
+                  <span class="engine-card-title">
+                    whisper.cpp {{ model.id }}
+                  </span>
+                  <span class="engine-status" :class="{ installed: speechModelState(model.id)?.status === 'ready', error: speechModelState(model.id)?.status === 'error' }">{{ speechModelLabel(model.id) }}</span>
+                </div>
+                <p class="engine-card-desc">{{ model.description }}</p>
+                <p class="engine-card-line">模型大小 {{ model.size }}</p>
+                <div v-if="speechModelState(model.id)?.status === 'downloading'" class="engine-progress speech-download-progress" role="progressbar" :aria-label="`${model.id} 下载进度`" :aria-valuenow="speechModelState(model.id)?.progress ?? 0" aria-valuemin="0" aria-valuemax="100">
+                  <span :style="{ width: `${speechModelState(model.id)?.progress ?? 0}%` }" />
+                </div>
+                <div class="engine-card-footer">
+                  <button v-if="speechModelState(model.id)?.status === 'ready'" type="button" class="settings-button danger" :disabled="state?.speech?.phase !== 'idle'" @click="setupSpeechModel('remove', model.id)">卸载</button>
+                  <button v-else type="button" class="settings-button primary" :disabled="['downloading', 'checking'].includes(speechModelState(model.id)?.status ?? '')" @click="setupSpeechModel('download', model.id)">{{ speechModelState(model.id)?.status === 'downloading' ? `下载中 ${speechModelState(model.id)?.progress ?? 0}%` : '下载' }}</button>
+                  <button type="button" class="settings-button" :disabled="state?.speech?.phase !== 'idle'" @click="setupSpeechModel('local', model.id)">使用本地程序…</button>
+                  <button type="button" class="settings-button" :disabled="state?.speech?.phase !== 'idle' || ['downloading', 'checking'].includes(speechModelState(model.id)?.status ?? '')" @click="setupSpeechModel('check', model.id)">自动检测</button>
+                  <button type="button" class="settings-button" :disabled="speechModelState(model.id)?.status !== 'ready' || state?.speech?.selectedModel === model.id || state?.speech?.phase !== 'idle'" @click="setupSpeechModel('apply', model.id)">应用</button>
+                </div>
+                <p v-if="speechActionErrors[model.id] || speechModelState(model.id)?.error" class="engine-error" role="alert">{{ speechActionErrors[model.id] || speechModelState(model.id)?.error }}</p>
+              </article>
+            </div>
+            <div class="settings-group-head settings-section-divider">
               <h3 class="settings-group-title">第三方许可</h3>
               <button
                 type="button"
@@ -2751,6 +2835,10 @@ function onEscape(): void {
 .settings-group-head .settings-group-title {
   margin: 0;
 }
+.settings-section-divider {
+  padding-top: 16px;
+  border-top: 1px solid var(--color-line);
+}
 .engine-cards {
   display: flex;
   flex-direction: column;
@@ -2825,6 +2913,9 @@ function onEscape(): void {
   overflow: hidden;
   border-radius: 999px;
   background: var(--color-fill-secondary);
+}
+.speech-download-progress {
+  margin-top: 12px;
 }
 .engine-progress span {
   display: block;
@@ -3066,6 +3157,10 @@ function onEscape(): void {
   transition:
     opacity var(--motion-fast) var(--ease-standard),
     transform var(--motion-fast) var(--ease-standard);
+}
+.settings-tooltip-above {
+  top: auto;
+  bottom: calc(100% + 6px);
 }
 .settings-info:hover .settings-tooltip,
 .settings-info:focus-visible .settings-tooltip {

@@ -202,3 +202,13 @@ body[data-input='pointer'] .settings-button:focus-visible {
 .settings-content > .settings-field:last-of-type {
   border-bottom: 0;
 }
+
+/* Transparent native windows need breathing room around rounded bubble borders.
+ * Keep in sync with the 6px top/side + 12px tail allowance in window sizing. */
+.bubble-surface {
+  padding: 6px 6px 12px;
+}
+.bubble-body,
+.mail-alert {
+  transform-origin: center bottom;
+}

@@ -18,6 +18,7 @@ function settingsSnapshot(): SettingsSnapshot {
     shelfAutoScreenshots: defaultSettings.shelfAutoScreenshots,
     shelfClipboardImages: defaultSettings.shelfClipboardImages,
     launchAtLogin: defaultSettings.launchAtLogin,
+    speechEnabled: defaultSettings.speechEnabled,
   }
 }
 
@@ -160,6 +161,11 @@ export function makeServices(calls: string[] = []): Services {
       },
     },
     settings: {
+      speechStatus: async () => ({ ok: true, value: {} }),
+      speechManage: async (action, model) => { calls.push(`speech:${action}:${model}`); return { ok: true, value: null } },
+      updateStatus: async () => ({ ok: true, value: {} }),
+      updateManage: async action => { calls.push(`update:${action}`); return { ok: true, value: null } },
+      openSection: async section => { calls.push(`section:${section}`); return { ok: true, value: null } },
       read: async () => ({ ok: true, value: settingsSnapshot() }),
       update: async (patch) => {
         calls.push(`settings:${JSON.stringify(patch)}`)

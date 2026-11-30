@@ -72,6 +72,16 @@ test('retro pixel selection drives all poses, retries and saved metadata', async
     const labelFont = await wizard.locator('.pet-wizard-pose-label').first().evaluate(element => parseFloat(getComputedStyle(element).fontSize))
     expect(iconSize?.height).toBe(labelFont)
     await expect.poll(() => wizard.locator('.pet-wizard-stage img').count()).toBe(6)
+    const stages = wizard.locator('.pet-wizard-grid .pet-wizard-stage')
+    await expect(stages).toHaveCount(6)
+    for (const stage of await stages.all()) {
+      const box = await stage.boundingBox()
+      expect(box).not.toBeNull()
+      expect(Math.abs(box!.width - box!.height)).toBeLessThan(1)
+      await expect(stage.locator('img')).toHaveCSS('object-fit', 'contain')
+    }
+    const bodyFits = await wizard.locator('.pet-wizard-body').evaluate(element => element.scrollHeight <= element.clientHeight)
+    expect(bodyFits).toBe(true)
     await expect.poll(() => wizard.locator('.pet-wizard-stage img').evaluateAll(images =>
       images.every(image => (image as HTMLImageElement).complete && (image as HTMLImageElement).naturalWidth === 448),
     )).toBe(true)

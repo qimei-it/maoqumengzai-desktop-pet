@@ -38,6 +38,12 @@ extraResources:
     to: pet/5ae600a6-b143-4dd3-8715-971356960b3f
   - from: resources/pet/e730f813-34ff-4850-8b80-87ad4a2fe7b9
     to: pet/e730f813-34ff-4850-8b80-87ad4a2fe7b9
+  - from: resources/pet/ddda920d-741e-4d3a-9b74-511c51212b73
+    to: pet/ddda920d-741e-4d3a-9b74-511c51212b73
+  - from: resources/pet/b12b2ab0-93a9-4b90-9deb-b5c6a144fb77
+    to: pet/b12b2ab0-93a9-4b90-9deb-b5c6a144fb77
+  - from: resources/pet/ee710563-d146-4518-a011-08b444686096
+    to: pet/ee710563-d146-4518-a011-08b444686096
   - from: resources/icons
     to: icons
     filter:

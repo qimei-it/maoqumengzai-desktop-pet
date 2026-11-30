@@ -28,6 +28,25 @@ const ctx = {
 }
 
 describe('agent tool registry', () => {
+  test('speech and update controls validate operations and route through services', async () => {
+    const calls: string[] = []
+    const tools = createTools(makeServices(calls))
+    for (const name of ['speech_status', 'update_status', 'settings_open']) expect(permissionFor(tools[name], 'plan')).toBe('allow')
+    for (const name of ['speech_manage', 'update_manage']) {
+      expect(permissionFor(tools[name], 'plan')).toBe('deny')
+      expect(permissionFor(tools[name], 'build')).toBe('ask')
+    }
+    await tools.speech_manage.run({ action: 'apply', model: 'small' }, ctx)
+    await tools.update_manage.run({ action: 'check' }, ctx)
+    await tools.settings_open.run({ section: 'speech' }, ctx)
+    await tools.settings_update.run({ speechEnabled: false }, ctx)
+    expect(calls).toEqual(['speech:apply:small', 'update:check', 'section:speech', 'settings:{"speechEnabled":false}'])
+    await expect(tools.speech_manage.run({ action: 'apply', model: 'bad' }, ctx)).rejects.toThrow()
+    await expect(tools.update_manage.run({ action: 'bad' }, ctx)).rejects.toThrow()
+    await expect(tools.settings_open.run({ section: 'desktop' }, ctx)).rejects.toThrow()
+    expect(calls).toHaveLength(4)
+  })
+
   test('every tool has a name, description and object schema', () => {
     const tools = createTools(makeServices())
     for (const [name, tool] of Object.entries(tools)) {

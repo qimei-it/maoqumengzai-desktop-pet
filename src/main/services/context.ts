@@ -1,3 +1,6 @@
+import type { SettingsSection } from '../../shared/protocol'
+import type { VoiceModelId } from '../../shared/voice-models'
+import type { SpeechAction, UpdateAction } from './contracts'
 /**
  * Low-level operations provided by the Electron main process.
  * Only the service factory uses this; tools see `Services` instead.
@@ -75,6 +78,11 @@ export type ServiceContext = {
   lyrics(): LyricsState | undefined
   controlMusic(action: 'previous' | 'toggle' | 'next' | 'mute'): void
 
+  speechStatus?(): unknown
+  speechManage?(action: SpeechAction, model: VoiceModelId): Promise<void>
+  updateStatus?(): unknown
+  updateManage?(action: UpdateAction): Promise<void>
+  openSettingsSection?(section: SettingsSection): void
   getSettings(): SettingsState
   updateSettings(patch: Partial<SettingsState>): Promise<void>
 

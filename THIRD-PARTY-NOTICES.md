@@ -107,3 +107,9 @@ Supervisor-Skills（CC BY-NC-SA 4.0）与 academic-research-skills-codex（CC BY
 
 - Filee 的品牌名、Logo、截图、图标与界面素材未引入。
 - Daozai 仅参考产品思路与外部服务接入方式，未复制其代码。
+
+## 本地语音识别（用户配置）
+
+- whisper.cpp：MIT，https://github.com/ggml-org/whisper.cpp 。许可证见 `resources/licenses/whisper.cpp-MIT.txt`。
+- OpenAI Whisper 多语言模型：MIT，https://github.com/openai/whisper 。模型通过 https://huggingface.co/ggerganov/whisper.cpp 获取，许可证见 `resources/licenses/whisper-model-MIT.txt`。当前 base 文件 SHA-1：`465707469ff3a37a2b9b8d8f89f2f99de7299dac`。
+- 引擎和模型均不随安装包分发，用户按需配置到本地；支持的五个模型共用 whisper.cpp 识别引擎，分别下载和校验。

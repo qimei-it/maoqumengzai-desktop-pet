@@ -9,6 +9,47 @@ import { waitForAppWindows } from './app-windows'
 const poses = ['base', 'blink', 'focus', 'lifted', 'music', 'ponder']
 const bundled = builtinPetDefinitions.filter((item) => item.id !== 'default')
 
+test('promoting a saved pet preserves its edited profile once', async () => {
+  const directory = await mkdtemp(join(tmpdir(), 'mqmz-builtin-migration-'))
+  const data = join(directory, 'data')
+  const item = builtinPetDefinitions.find(pet => pet.defaultName === '阿问')!
+  const legacy = join(data, 'pets', item.id)
+  await mkdir(legacy, { recursive: true })
+  await cp(resolve('resources/pet', item.id), legacy, { recursive: true })
+  await writeFile(join(legacy, 'pet.json'), JSON.stringify({
+    version: 1, id: item.id, name: '改名的阿问', address: '朋友', prompt: '我自己的提示词',
+    styleId: item.styleId, styleName: '复古像素', species: item.species,
+    model: 'doubao-seedream-5-5-261028', createdAt: Date.now(),
+    poses: Object.fromEntries(poses.map(pose => [pose, `${pose}.png`])),
+  }))
+  const oldSettings: Record<string, unknown> = { ...defaultSettings, petId: item.id, petName: '改名的阿问' }
+  for (const prefix of ['awen', 'ayue', 'xiaozhi']) for (const suffix of ['Name', 'Address', 'Prompt']) delete oldSettings[prefix + suffix]
+  await writeFile(join(data, 'mqmz.settings.json'), JSON.stringify(oldSettings))
+  const env = Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined))
+  env.MQMZ_DATA_DIR = data
+  delete env.ELECTRON_RUN_AS_NODE
+  let app = await electron.launch({ args: [resolve('.')], env })
+  try {
+    await waitForAppWindows(app)
+    let pet = app.windows().find(page => page.url().includes('view=pet'))!
+    let snapshot = await pet.evaluate(() => window.mqmz!.snapshot())
+    if (!snapshot.ok) throw new Error('snapshot failed')
+    expect(snapshot.value.petAssets).toMatchObject({ id: item.id, name: '改名的阿问', address: '朋友', prompt: '我自己的提示词' })
+    expect(snapshot.value.pets.filter(card => card.id === item.id)).toHaveLength(1)
+    await pet.evaluate(() => window.mqmz!.command({ type: 'pet-prompt-save', prompt: '' }))
+    await app.close()
+    app = await electron.launch({ args: [resolve('.')], env })
+    await waitForAppWindows(app)
+    pet = app.windows().find(page => page.url().includes('view=pet'))!
+    snapshot = await pet.evaluate(() => window.mqmz!.snapshot())
+    if (!snapshot.ok) throw new Error('snapshot failed')
+    expect(snapshot.value.settings.awenPrompt).toBe('')
+  } finally {
+    await app.close()
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
 test('all builtins have presets, editable profiles, duplicate filtering and restart recovery', async () => {
   const directory = await mkdtemp(join(tmpdir(), 'mqmz-builtins-'))
   const data = join(directory, 'data')

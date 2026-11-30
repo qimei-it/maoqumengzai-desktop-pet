@@ -452,7 +452,7 @@ function close(): void {
             />
             <button
               type="button"
-              class="profile-save"
+              class="settings-button primary profile-save"
               :disabled="!canSave"
               aria-label="保存名字"
               title="保存"
@@ -497,7 +497,7 @@ function close(): void {
               <option v-for="option in petAddressOptions" :key="option" :value="option">{{ option }}</option>
               <option value="__custom__">自定义</option>
             </SelectField>
-            <button type="button" class="profile-save" :disabled="!canSaveAddress" aria-label="保存称呼" @click="saveAddress">保存</button>
+            <button type="button" class="settings-button primary profile-save" :disabled="!canSaveAddress" aria-label="保存称呼" @click="saveAddress">保存</button>
           </span>
         </div>
         <div class="profile-prompt">
@@ -524,7 +524,7 @@ function close(): void {
               <button
                 v-if="presetPrompt"
                 type="button"
-                class="profile-save profile-prompt-reset"
+                class="settings-button profile-save"
                 :disabled="!canResetPrompt"
                 aria-label="重置提示词"
                 title="恢复默认预置提示词"
@@ -534,7 +534,7 @@ function close(): void {
               </button>
               <button
                 type="button"
-                class="profile-save"
+                class="settings-button primary profile-save"
                 :disabled="promptEditing && !canSavePrompt"
                 :aria-label="promptEditing ? '保存提示词' : '编辑提示词'"
                 :title="promptEditing ? '保存' : '编辑'"
@@ -851,49 +851,8 @@ function close(): void {
   box-shadow: inset 0 0 0 1px var(--color-focus);
 }
 .profile-save {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
   height: 32px;
-  min-width: 0;
   min-height: 32px;
-  padding: 0 12px;
-  border: 0;
-  border-radius: var(--radius-control);
-  background: var(--color-brand-soft);
-  color: var(--color-brand-on-soft);
-  font: inherit;
-  font-size: var(--font-size-label);
-  font-weight: 600;
-  white-space: nowrap;
-  cursor: pointer;
-}
-.profile-save:hover:not(:disabled) {
-  background: var(--color-brand);
-  color: var(--color-on-brand);
-}
-.profile-save:focus-visible {
-  outline: var(--mqmz-focus-ring);
-  outline-offset: 1px;
-}
-.profile-save:disabled {
-  background: var(--color-fill-secondary);
-  color: var(--color-muted);
-  cursor: default;
-}
-.profile-prompt-reset {
-  border: 1px solid var(--color-line);
-  background: var(--color-surface);
-  color: var(--color-ink);
-}
-.profile-prompt-reset:hover:not(:disabled) {
-  border-color: var(--color-brand);
-  background: var(--color-brand-soft);
-  color: var(--color-brand-on-soft);
-}
-.profile-prompt-reset:disabled {
-  background: var(--color-fill-secondary);
-  color: var(--color-muted);
 }
 @media (prefers-reduced-motion: reduce) {
   .profile-pose-enter-active,

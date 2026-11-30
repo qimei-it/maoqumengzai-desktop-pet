@@ -490,7 +490,7 @@ test("settings panel updates theme, scale, and bubbles", async () => {
   await expect(fileRegion).toBeHidden();
   await expect(settings.locator(".wheel-preview")).toHaveCount(2);
 
-  await settings.getByRole("button", { name: "桌面", exact: true }).click();
+  await settings.getByRole("button", { name: "外观", exact: true }).click();
   await settings.getByRole("switch", { name: "状态提示气泡" }).click();
   await pet.evaluate(() =>
     window.mqmz!.command({ type: "notify", text: "不应出现" }),

@@ -1,3 +1,5 @@
+import type { SettingsSection } from '../../shared/protocol'
+import type { VoiceModelId } from '../../shared/voice-models'
 /**
  * Stable service contracts shared by the UI commands and the agent tools.
  *
@@ -142,6 +144,7 @@ export type SettingsSnapshot = Pick<
   | 'shelfAutoScreenshots'
   | 'shelfClipboardImages'
   | 'launchAtLogin'
+  | 'speechEnabled'
 >
 
 export type SettingsPatch = Partial<
@@ -154,6 +157,7 @@ export type SettingsPatch = Partial<
     | 'statusBubbles'
     | 'musicBubbles'
     | 'launchAtLogin'
+    | 'speechEnabled'
   >
 >
 
@@ -251,7 +255,14 @@ export type MusicService = {
   ): Promise<ServiceResult<{ action: string }>>
 }
 
+export type SpeechAction = 'download' | 'local' | 'check' | 'remove' | 'apply'
+export type UpdateAction = 'check' | 'download' | 'cancel' | 'install'
 export type SettingsService = {
+  speechStatus(): Promise<ServiceResult<unknown>>
+  speechManage(action: SpeechAction, model: VoiceModelId): Promise<ServiceResult<null>>
+  updateStatus(): Promise<ServiceResult<unknown>>
+  updateManage(action: UpdateAction): Promise<ServiceResult<null>>
+  openSection(section: SettingsSection): Promise<ServiceResult<null>>
   read(): Promise<ServiceResult<SettingsSnapshot>>
   update(patch: SettingsPatch): Promise<ServiceResult<SettingsSnapshot>>
 }

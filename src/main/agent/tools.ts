@@ -1,3 +1,5 @@
+import { voiceModels, voiceModel, type VoiceModelId } from '../../shared/voice-models'
+import type { SettingsSection } from '../../shared/protocol'
 /**
  * Tool registry. Tools depend only on the service contracts, never on
  * Electron windows or other main-process internals.
@@ -1075,6 +1077,47 @@ export function createTools(
       },
     },
     {
+      name: 'speech_status', description: '查询本地语音识别开关、快捷键和操作方式、引擎路径、当前模型、下载校验状态，以及各模型大小与介绍。日常动画不调用模型；录音本地转写，最终文本发送智能体。',
+      parameters: { type: 'object', properties: {}, additionalProperties: false }, plan: 'allow', build: 'allow', title: () => '查询语音识别',
+      async run() { return { ok: true, text: json(await call(services.settings.speechStatus())) } },
+    },
+    {
+      name: 'speech_manage', description: '管理本地语音识别模型：download 下载，check 检测与校验，apply 应用已校验模型，remove 卸载，local 打开本地引擎选择器。下载异步进行，用 speech_status 查询结果；不能在录音期间切换或卸载。',
+      parameters: { type: 'object', properties: { action: { type: 'string', enum: ['download', 'check', 'apply', 'remove', 'local'] }, model: { type: 'string', enum: voiceModels.map(model => model.id) } }, required: ['action', 'model'], additionalProperties: false },
+      plan: 'deny', build: 'ask', title: args => `语音模型：${args.action} ${args.model}`,
+      async run(args) {
+        const action = args.action
+        if (action !== 'download' && action !== 'check' && action !== 'apply' && action !== 'remove' && action !== 'local') throw new Error('不支持的模型操作。')
+        if (typeof args.model !== 'string' || !voiceModel(args.model)) throw new Error('不支持的语音模型。')
+        await call(services.settings.speechManage(action, args.model as VoiceModelId))
+        return { ok: true, text: action === 'download' ? '已请求下载，请查询语音状态确认进度与结果。' : action === 'local' ? '本地引擎选择已结束，请查询语音状态确认路径。' : '模型操作已完成。' }
+      },
+    },
+    {
+      name: 'update_status', description: '查询应用更新是否可用、检查与下载进度、版本和错误。开发模式不支持安装更新。',
+      parameters: { type: 'object', properties: {}, additionalProperties: false }, plan: 'allow', build: 'allow', title: () => '查询应用更新',
+      async run() { return { ok: true, text: json(await call(services.settings.updateStatus())) } },
+    },
+    {
+      name: 'update_manage', description: '管理应用更新：check 检查，download 下载，cancel 取消下载，install 打开已校验安装包并退出应用。安装仍会经过应用现有确认和未保存内容检查。查询 update_status 确认结果。',
+      parameters: { type: 'object', properties: { action: { type: 'string', enum: ['check', 'download', 'cancel', 'install'] } }, required: ['action'], additionalProperties: false }, plan: 'deny', build: 'ask', title: args => `应用更新：${args.action}`,
+      async run(args) {
+        const action = args.action
+        if (action !== 'check' && action !== 'download' && action !== 'cancel' && action !== 'install') throw new Error('不支持的更新操作。')
+        await call(services.settings.updateManage(action))
+        return { ok: true, text: '更新操作已请求，请查询更新状态确认结果。' }
+      },
+    },
+    {
+      name: 'settings_open', description: '打开指定设置页面。外观包含主题、大小、轮盘、开机启动和状态提示气泡；speech 为语音识别，about 为版本与更新。',
+      parameters: { type: 'object', properties: { section: { type: 'string', enum: ['appearance', 'data', 'profile', 'clipboard', 'shelf', 'conversion', 'speech', 'mail', 'music', 'ai', 'about'] } }, required: ['section'], additionalProperties: false }, plan: 'allow', build: 'allow', title: args => `打开设置：${args.section}`,
+      async run(args) {
+        if (!['appearance', 'data', 'profile', 'clipboard', 'shelf', 'conversion', 'speech', 'mail', 'music', 'ai', 'about'].includes(String(args.section))) throw new Error('不支持的设置页面。')
+        await call(services.settings.openSection(args.section as SettingsSection))
+        return { ok: true, text: '已打开设置页面。' }
+      },
+    },
+    {
       name: 'settings_read',
       description: '读取当前应用设置中的常用项。',
       parameters: {
@@ -1093,7 +1136,7 @@ export function createTools(
     {
       name: 'settings_update',
       description:
-        '修改应用设置。只支持桌宠名字、主题、缩放、音乐条样式、气泡开关和开机启动。',
+        '修改应用设置。支持桌宠名字、主题、缩放、音乐条样式、气泡开关、开机启动与语音识别开关。语音模型和更新使用专用工具。',
       parameters: {
         type: 'object',
         properties: {
@@ -1116,6 +1159,7 @@ export function createTools(
           statusBubbles: { type: 'boolean' },
           musicBubbles: { type: 'boolean' },
           launchAtLogin: { type: 'boolean' },
+          speechEnabled: { type: 'boolean' },
         },
         additionalProperties: false,
       },
@@ -1138,6 +1182,7 @@ export function createTools(
           'statusBubbles',
           'musicBubbles',
           'launchAtLogin',
+          'speechEnabled',
         ] as const) {
           if (args[key] !== undefined) patch[key] = args[key] === true
         }

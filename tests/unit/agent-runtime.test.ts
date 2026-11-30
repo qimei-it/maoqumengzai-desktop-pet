@@ -106,6 +106,72 @@ function toolParts(runtime: ReturnType<typeof createAgentRuntime>) {
 }
 
 describe('agent runtime', () => {
+  test('voice turns create an ungrouped full-access session and run writes without approval', async () => {
+    const calls: string[] = []
+    const { runtime } = await makeRuntime([
+      { text: '', toolCalls: [{ id: 'voice-todo', name: 'todo_create', arguments: '{"text":"语音待办"}' }] },
+      { text: '已创建。', toolCalls: [] },
+    ], calls)
+    const previousSession = runtime.state().sessionId
+    const result = await runtime.sendVoice('创建语音待办')
+    expect(result.sessionId).not.toBe(previousSession)
+    expect(runtime.state().sessions.find((session) => session.id === result.sessionId)?.projectId).toBeNull()
+    expect(runtime.state().approvalMode).toBe('full')
+    expect(runtime.state().approval).toBeNull()
+    expect(calls).toContain('addTodo:语音待办')
+    expect(result.messages.some((message) => message.parts.some((part) => part.type === 'text' && part.text === '已创建。'))).toBe(true)
+  })
+
+  test('voice turns do not cancel a running agent turn', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const { runtime } = await makeRuntime([], [], {
+      stream: async () => {
+        await gate
+        return { text: '完成', toolCalls: [] }
+      },
+    })
+    const running = runtime.send('正在处理')
+    await waitFor(() => runtime.state().busy)
+    const sessionId = runtime.state().sessionId
+    await expect(runtime.sendVoice('另一个任务')).rejects.toThrow('正在执行其他任务')
+    expect(runtime.state().sessionId).toBe(sessionId)
+    expect(runtime.state().busy).toBe(true)
+    release()
+    await running
+  })
+
+  test('voice turns do not request approval for paid tools', async () => {
+    const { runtime } = await makeRuntime([
+      { text: '', toolCalls: [{ id: 'voice-image', name: 'image_generate', arguments: '{"prompt":"一只猫"}' }] },
+      { text: '无法生成图片。', toolCalls: [] },
+    ])
+    const result = await runtime.sendVoice('生成图片')
+    expect(runtime.state().approval).toBeNull()
+    expect(result.messages.some((message) => message.parts.some((part) => part.type === 'tool' && part.name === 'image_generate'))).toBe(true)
+  })
+
+  test('voice turn returns its own conversation after another session is selected', async () => {
+    let release!: () => void
+    const gate = new Promise<void>((resolve) => { release = resolve })
+    const { runtime } = await makeRuntime([], [], {
+      stream: async (_key, options) => {
+        await gate
+        options.onText?.('语音任务完成')
+        return { text: '语音任务完成', toolCalls: [] }
+      },
+    })
+    const original = runtime.state().sessionId!
+    const running = runtime.sendVoice('语音任务')
+    await waitFor(() => runtime.state().busy)
+    const voiceSession = runtime.state().sessionId
+    runtime.select(original)
+    release()
+    const result = await running
+    expect(result.sessionId).toBe(voiceSession)
+    expect(result.messages.some((message) => message.parts.some((part) => part.type === 'text' && part.text === '语音任务完成'))).toBe(true)
+  })
+
   test('recognizes a legacy project whose current folder was created later', async () => {
     const workspace = await mkdtemp(join(tmpdir(), 'mqmz-legacy-replaced-'))
     const { runtime } = await makeRuntime([], [], {

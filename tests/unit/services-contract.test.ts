@@ -12,6 +12,23 @@ import {
 } from './service-fixtures'
 
 describe('service contracts', () => {
+  test('speech and updater delegate to live context and return domain errors', async () => {
+    const calls: string[] = []
+    const services = createServices(makeContext(calls, {
+      speechStatus: () => ({ selectedModel: 'base' }),
+      speechManage: async (action, model) => { calls.push(`${action}:${model}`); throw new Error('请先下载并校验该模型。') },
+      updateStatus: () => ({ status: 'downloaded' }),
+      updateManage: async action => { calls.push(`update:${action}`) },
+      openSettingsSection: section => { calls.push(`section:${section}`) },
+    }))
+    expect(await services.settings.speechStatus()).toMatchObject({ ok: true, value: { selectedModel: 'base' } })
+    expect(await services.settings.speechManage('apply', 'small')).toEqual({ ok: false, error: '请先下载并校验该模型。' })
+    expect(await services.settings.updateStatus()).toMatchObject({ ok: true, value: { status: 'downloaded' } })
+    expect((await services.settings.updateManage('install')).ok).toBe(true)
+    expect((await services.settings.openSection('about')).ok).toBe(true)
+    expect(calls).toEqual(['apply:small', 'update:install', 'section:about'])
+  })
+
   test('successful calls return ok with structured values', async () => {
     const calls: string[] = []
     const services = createServices(makeContext(calls))

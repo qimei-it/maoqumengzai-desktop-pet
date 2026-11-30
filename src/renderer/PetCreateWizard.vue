@@ -571,7 +571,7 @@ function save(): void {
   height: 588px;
 }
 .pet-wizard.is-states {
-  height: 377px;
+  height: 440px;
 }
 .pet-wizard-head {
   display: flex;
@@ -798,7 +798,7 @@ function save(): void {
   position: relative;
   display: grid;
   place-items: center;
-  aspect-ratio: 4 / 3;
+  aspect-ratio: 1;
   border-radius: var(--radius-control);
   background: var(--color-surface-muted);
   overflow: hidden;

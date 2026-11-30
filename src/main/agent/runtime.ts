@@ -161,6 +161,12 @@ export type AgentRuntime = {
     generation?: GenerationParams,
     skills?: string[],
   ): Promise<void>
+  /** Starts a new ungrouped voice conversation with full access. */
+  sendVoice(prompt: string): Promise<{
+    sessionId: string
+    messages: AgentMessageView[]
+    error?: string
+  }>
   /** Continues the last turn after an error, stop or tool-step limit. */
   retry(): Promise<void>
   /** Re-runs the last turn from its user message. */
@@ -501,7 +507,7 @@ function systemPrompt(
 ): string {
   return [
     '你是“毛趣萌仔”桌宠里的个人助理智能体。默认使用中文，回答简洁直接。',
-    '你可以调用工具处理待办、置物架文件、邮件、音乐、设置、应用面板、联网搜索、shell 与技能管理。',
+    '你可以调用工具处理待办、置物架文件、邮件、音乐、设置、语音识别模型、应用更新、应用面板、联网搜索、shell 与技能管理。语音设置问题先用 speech_status 查询真实状态和模型介绍；应用更新问题先用 update_status 查询。模型下载与应用切换分开操作，下载后用状态确认校验完成，再应用。通过 settings_open 打开设置；开机启动和状态提示气泡位于外观页。',
     '工具调用会直接改到真实应用状态；不要声称完成了没有调用工具的事情。',
     '工具失败时如实说明原因，不要编造结果。',
     '用户给出本地路径要求安装技能时，直接用 skill_install_local，不要先用 shell 查看目录。',
@@ -1538,6 +1544,8 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
     resolve: (allowed: boolean) => void
   } | null = null
   let errorText: string | undefined
+  /** Only the active voice turn bypasses confirmation, including paid tools. */
+  let voiceSessionId: string | null = null
   let loaded = false
 
   function persist(): void {
@@ -2019,6 +2027,8 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
       ? projects.find((item) => item.id === session.projectId)
       : undefined
     const paid = paidTools.has(tool.name)
+    if (permission === 'ask' && session.id === voiceSessionId)
+      permission = 'allow'
     if (permission === 'ask' && !paid && project?.toolPolicy === 'allow')
       permission = 'allow'
     else if (permission === 'ask' && project?.toolPolicy === 'deny')
@@ -2152,6 +2162,9 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
                       }
                     : null,
                 ),
+                ...(session.id === voiceSessionId
+                  ? ['\n本次为桌宠语音任务。直接执行请求。最终回复会显示在桌宠气泡中，请用一句不超过60字的简短简体中文告知真实结果、是否完成；失败或部分完成必须说明，不使用Markdown，不把尝试或等待描述为完成。']
+                  : []),
                 ...(context.summary
                   ? [`\n\n本会话较早内容的摘要：\n${context.summary}`]
                   : []),
@@ -3052,6 +3065,26 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
         emit()
       }
     },
+    async sendVoice(prompt: string) {
+      if (!prompt.trim()) throw new Error('没有识别到语音内容。')
+      // newSession cancels a running turn, so guard before creating one.
+      if (busy) throw new Error('智能体正在执行其他任务，请稍候。')
+      this.newSession()
+      this.setApprovalMode('full')
+      const session = activeSession()
+      if (!session) throw new Error('无法创建语音会话。')
+      voiceSessionId = session.id
+      try {
+        await this.send(prompt)
+        return {
+          sessionId: session.id,
+          messages: session.ui.slice(),
+          ...(errorText ? { error: errorText } : {}),
+        }
+      } finally {
+        voiceSessionId = null
+      }
+    },
     async retry() {
       if (busy) throw new Error('正在执行，请稍候。')
       const session = currentSession()
@@ -3373,7 +3406,7 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
         return
       }
       if (id === activeId && !draft) return
-      if (busy) this.cancel()
+      if (busy && !voiceSessionId) this.cancel()
       draft = null
       activeId = id
       errorText = undefined

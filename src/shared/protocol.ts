@@ -1,3 +1,4 @@
+import type { VoiceModelId, VoiceModelState } from './voice-models'
 import type { ClipboardConfig, ClipboardState } from './clipboard'
 import type {
   AgentApprovalMode,
@@ -87,6 +88,9 @@ export const channels = {
   agentSourceDirectory: 'mqmz:agent:source-directory',
   agentRevealSource: 'mqmz:agent:reveal-source',
   agentDiagramExport: 'mqmz:agent:diagram-export',
+  petVoiceSetup: 'mqmz:pet:voice-setup',
+  petVoice: 'mqmz:pet:voice',
+  petVoiceToggle: 'mqmz:pet:voice-toggle',
   agentVoiceTranscribe: 'mqmz:agent:voice-transcribe',
   agentSkillsRefresh: 'mqmz:agent:skills-refresh',
   agentSkillInstall: 'mqmz:agent:skill-install',
@@ -367,12 +371,12 @@ export type TodoGroup = { id: string; name: string }
 export type BreakKind = 'sitting' | 'eyes'
 export type SettingsSection =
   | 'appearance'
-  | 'desktop'
   | 'data'
   | 'profile'
   | 'clipboard'
   | 'shelf'
   | 'conversion'
+  | 'speech'
   | 'mail'
   | 'music'
   | 'ai'
@@ -590,6 +594,7 @@ export type Snapshot = {
   mailAlert?: MailAlert
   aiOpen: boolean
   ai: AiState
+  speech?: { phase: 'idle' | 'listening' | 'processing'; ready: boolean; shortcutRegistered: boolean; selectedModel: VoiceModelId | ''; models: VoiceModelState[] }
   agent: AgentState
   agentDraftAttachments: AgentAttachmentPick[]
   agentAttachmentProgress?: AgentAttachmentProgress
@@ -1062,6 +1067,9 @@ export interface PrototypeApi {
     kind: 'svg' | 'png',
     data: string,
   ): Promise<Result<string | null>>
+  petVoiceSetup(action: 'download' | 'local' | 'check' | 'remove' | 'apply', model?: VoiceModelId): Promise<Result<void>>
+  petVoice(action: 'start' | 'partial' | 'finish' | 'cancel', data?: Uint8Array): Promise<Result<string>>
+  onPetVoiceToggle(listener: () => void): () => void
   transcribeAgentVoice(data: Uint8Array): Promise<Result<string>>
   refreshAgentSkills(): Promise<Result<AgentSkillView[]>>
   addAgentSkill(): Promise<Result<AgentSkillDetail[]>>

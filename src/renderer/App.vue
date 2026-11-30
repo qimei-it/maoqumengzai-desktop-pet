@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { startVoiceRecorder } from "./voice-recorder";
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from "vue";
 import {
   ChevronRight,
@@ -231,6 +232,8 @@ const focusActive = computed(() => {
 });
 /** Interaction poses win over listening; the blink is only a frame of the base. */
 const displayPose = computed<PetPose>(() => {
+  if (state.value?.speech?.phase === "listening") return "ponder";
+  if (state.value?.speech?.phase === "processing") return "base";
   if (petPose.value === "lifted" || petPose.value === "ponder")
     return petPose.value;
   if (focusActive.value) return "focus";
@@ -244,6 +247,12 @@ const wheelHint = ref("");
 let dragFileKinds: FileKind[] = [];
 const markerScale = computed(() => state.value?.scale || 1);
 let unsubscribe: (() => void) | undefined;
+let unsubscribeVoice: (() => void) | undefined;
+let voiceRecorder: Awaited<ReturnType<typeof startVoiceRecorder>> | undefined;
+let voiceStarting = false;
+watch(() => state.value?.settings.speechEnabled, enabled => {
+  if (enabled === false && voiceRecorder) { void voiceRecorder.stop(true); voiceRecorder = undefined; }
+});
 let unsubscribeHover: (() => void) | undefined;
 let observer: ResizeObserver | undefined;
 let pointerId: number | undefined;
@@ -349,11 +358,11 @@ function fitToast(): void {
   document.body.append(widthProbe);
   const intrinsic = widthProbe.getBoundingClientRect().width;
   widthProbe.remove();
-  const chromeWidth = 22;
+  const chromeWidth = 22 + 12; // Includes 6px safe inset on both sides.
   const width = Math.min(320, Math.max(190, Math.ceil(intrinsic) + chromeWidth));
   const bodyProbe = document.createElement("div");
   bodyProbe.className = "bubble-body toast-body";
-  bodyProbe.style.cssText = `position:fixed;left:-9999px;top:0;visibility:hidden;width:${width}px;height:auto;`;
+  bodyProbe.style.cssText = `position:fixed;left:-9999px;top:0;visibility:hidden;width:${width - 12}px;height:auto;animation:none;transform:none;`;
   const textProbe = element.cloneNode(true) as HTMLElement;
   textProbe.style.whiteSpace = "normal";
   bodyProbe.append(textProbe);
@@ -363,7 +372,7 @@ function fitToast(): void {
     Math.ceil(bodyProbe.getBoundingClientRect().height),
   );
   bodyProbe.remove();
-  api.toastFit(width, Math.min(220, bodyHeight + 12));
+  api.toastFit(width, Math.min(220, bodyHeight + 18));
 }
 watch(
   () => state.value?.toast,
@@ -1512,6 +1521,27 @@ function markPointerInput(): void {
 function markKeyboardInput(): void {
   document.body.dataset.input = "keyboard";
 }
+async function togglePetVoice(): Promise<void> {
+  if (!petView || !api || voiceStarting) return;
+  if (voiceRecorder) { const recorder = voiceRecorder; voiceRecorder = undefined; await recorder.stop(); return; }
+  if (state.value?.speech?.phase === "processing") return;
+  voiceStarting = true;
+  const report = async (cause: unknown) => {
+    voiceRecorder = undefined;
+    await api.petVoice("cancel");
+    await command({ type: "notify", text: cause instanceof Error ? cause.message : "无法录音，请检查麦克风权限。" });
+  };
+  try {
+    unwrap(await api.petVoice("start"));
+    voiceRecorder = await startVoiceRecorder({
+      partial: async data => { unwrap(await api.petVoice("partial", data)); },
+      finish: async data => { voiceRecorder = undefined; unwrap(await api.petVoice("finish", data)); },
+      cancel: async () => { voiceRecorder = undefined; await api.petVoice("cancel"); },
+      error: cause => { void report(cause); },
+    });
+  } catch (cause) { await report(cause); }
+  finally { voiceStarting = false; }
+}
 onMounted(async () => {
   window.addEventListener("pointerdown", markPointerInput, true);
   window.addEventListener("keydown", markKeyboardInput);
@@ -1523,6 +1553,7 @@ onMounted(async () => {
   unsubscribe = api.onSnapshot((value) => {
     state.value = value;
   });
+  if (petView) unsubscribeVoice = api.onPetVoiceToggle(() => { void togglePetVoice(); });
   unsubscribeHover = api.onHover(() => {
     void openHoverDonut();
   });
@@ -1559,6 +1590,8 @@ onUnmounted(() => {
   if (toastTimer) clearTimeout(toastTimer);
   unsubscribe?.();
   unsubscribeHover?.();
+  unsubscribeVoice?.();
+  void voiceRecorder?.stop(true);
   document.removeEventListener("scroll", markPanelScroll, true);
   observer?.disconnect();
 });

@@ -1,6 +1,6 @@
 # 技术架构
 
-适用版本：1.0.12。本文描述当前代码结构，不代表未列出的功能已经完成跨平台验收。
+适用版本：1.0.13。本文描述当前代码结构，不代表未列出的功能已经完成跨平台验收。
 
 ## 技术栈
 
@@ -58,6 +58,14 @@ tests/        unit / integration / e2e
 
 具体服务与发送内容见 [PRIVACY-POLICY.md](PRIVACY-POLICY.md)。客户端不包含服务端管理凭据；身份、归属与限流由服务端负责。
 
+## 语音任务
+
+语音入口在 Windows 使用 `Alt+Shift+V`、macOS 使用 `Option+Shift+V` 开始/结束录音（Electron 的 `Alt` 在 macOS 映射为 Option）。设置页显示实际注册失败状态，注册成功不代表不会覆盖其他应用的局部快捷键，也会在检测到停顿后结束。录音时显示思考姿态与持续更新的识别文字；提交任务后恢复默认姿态，处理提示短暂显示。`src/renderer/voice-recorder.ts` 采集单声道音频，`src/main/voice-whisper.ts` 调用本地 whisper.cpp CLI。支持多语言 base、small、medium、large-v3-turbo-q5_0 与 large-v3-turbo，共用一套识别链路。设置页可下载、校验、卸载及应用模型，下载过程显示实际进度。实时转写、最终提交文本和语音结果气泡通过已有 OpenCC 转为简体；仅转换字形，不翻译方言或修正识别错词。
+
+模型独立存放于 `engines/whisper/models/<model-id>/ggml-<model-id>.bin`，按官方 SHA-1 校验；旧版 base 文件自动迁移。下载采用独立网络会话和临时文件，完整校验后才发布为可用。卸载只删除该模型目录，卸载当前模型会清空选择；录音或执行语音任务期间不能切换或卸载。默认引擎位于 `engines/whisper/<platform>-<arch>/whisper-cli[.exe]`，也可由用户选择本地程序。两者均不进入安装包。音频临时文件在每次识别后清除。录音不上云；用户启动并结束语音输入后，最终文本自动发送给已配置的智能体供应商。
+
+语音会话进入“未分组”，采用完全访问，语音轮次内跳过工具审批（包括消耗额度的媒体工具）；普通会话审批策略沿用原规则。有任务运行时拒绝新语音任务，不中断已有任务。完成或失败用气泡反馈，不自动打开智能体面板。周期性完整音频识别属于增量预览，真实麦克风下的延迟、停顿阈值和准确率仍需实测；目前 macOS arm64 验证了中文合成音频的本地转写，Windows x64 待实机验证。
+
 ## 转换与打包
 
 转换模块位于 `src/main/convert-*.ts`，资源清单位于 `src/shared/conversion-engines.ts`。qpdf 与 FFmpeg 按平台和架构放入 `extraResources`，安装后离线执行；原生 Node 依赖按目标平台核验，避免把其他架构二进制打入安装包。
@@ -77,3 +85,5 @@ tests/        unit / integration / e2e
 - [Electron safeStorage](https://www.electronjs.org/docs/latest/api/safe-storage)
 - [electron-vite](https://electron-vite.org/guide/)
 - [electron-builder](https://www.electron.build/)
+
+智能体可通过 `speech_status` 查询语音模型目录、大小、介绍、校验状态、当前选择和快捷键，通过 `speech_manage` 下载、检测、应用、卸载或打开本地引擎选择器。与设置页复用模型管理函数；`settings_update` 支持语音开关。`update_status` 查询真实更新状态，`update_manage` 执行检查、下载、取消与安装；智能体安装入口另行弹出退出确认，仍保留未保存内容检查。`settings_open` 可直达语音和关于页面。开机启动、状态提示气泡归入外观页，桌面入口已移除。

@@ -82,6 +82,7 @@ function settingsSnapshot(value: SettingsState): SettingsSnapshot {
     shelfAutoScreenshots: value.shelfAutoScreenshots,
     shelfClipboardImages: value.shelfClipboardImages,
     launchAtLogin: value.launchAtLogin,
+    speechEnabled: value.speechEnabled,
   }
 }
 
@@ -112,6 +113,7 @@ function validateSettings(patch: SettingsPatch): SettingsPatch {
     'statusBubbles',
     'musicBubbles',
     'launchAtLogin',
+    'speechEnabled',
   ] as const) {
     if (patch[key] !== undefined) next[key] = patch[key]
   }
@@ -316,6 +318,11 @@ export function createServices(ctx: ServiceContext): Services {
         }),
     },
     settings: {
+      speechStatus: () => guard(() => { if (!ctx.speechStatus) throw new Error('语音服务不可用。'); return ctx.speechStatus() }),
+      speechManage: (action, model) => guard(async () => { if (!ctx.speechManage) throw new Error('语音服务不可用。'); await ctx.speechManage(action, model); return null }),
+      updateStatus: () => guard(() => { if (!ctx.updateStatus) throw new Error('更新服务不可用。'); return ctx.updateStatus() }),
+      updateManage: action => guard(async () => { if (!ctx.updateManage) throw new Error('更新服务不可用。'); await ctx.updateManage(action); return null }),
+      openSection: section => guard(() => { if (!ctx.openSettingsSection) throw new Error('设置导航不可用。'); ctx.openSettingsSection(section); return null }),
       read: () => guard(() => settingsSnapshot(ctx.getSettings())),
       update: (patch) =>
         guard(async () => {

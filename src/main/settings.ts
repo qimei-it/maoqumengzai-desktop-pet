@@ -127,6 +127,9 @@ function migrateSettings(
           hajimiPrompt: value.hajimiPrompt || defaultSettings.hajimiPrompt,
           longniangPrompt: value.longniangPrompt || defaultSettings.longniangPrompt,
           xiaogePrompt: value.xiaogePrompt || defaultSettings.xiaogePrompt,
+          awenPrompt: value.awenPrompt || defaultSettings.awenPrompt,
+          ayuePrompt: value.ayuePrompt || defaultSettings.ayuePrompt,
+          xiaozhiPrompt: value.xiaozhiPrompt || defaultSettings.xiaozhiPrompt,
         }
       : {}),
   }
@@ -163,9 +166,21 @@ const settingsSchema = z
     xiaogeName: z.string().trim().min(1).max(20).default('小格'),
     xiaogeAddress: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars).default('主人'),
     xiaogePrompt: z.string().trim().refine(value => petPromptLength(value) <= maxPetPromptChars).default(defaultSettings.xiaogePrompt),
+    awenName: z.string().trim().min(1).max(20).default(defaultSettings.awenName),
+    awenAddress: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars).default('主人'),
+    awenPrompt: z.string().trim().refine(value => petPromptLength(value) <= maxPetPromptChars).default(defaultSettings.awenPrompt),
+    ayueName: z.string().trim().min(1).max(20).default(defaultSettings.ayueName),
+    ayueAddress: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars).default('主人'),
+    ayuePrompt: z.string().trim().refine(value => petPromptLength(value) <= maxPetPromptChars).default(defaultSettings.ayuePrompt),
+    xiaozhiName: z.string().trim().min(1).max(20).default(defaultSettings.xiaozhiName),
+    xiaozhiAddress: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars).default('主人'),
+    xiaozhiPrompt: z.string().trim().refine(value => petPromptLength(value) <= maxPetPromptChars).default(defaultSettings.xiaozhiPrompt),
     theme: z.enum(themeIds),
     scale: z.union(petScales.map((value) => z.literal(value))),
     launchAtLogin: z.boolean(),
+    speechModel: z.enum(['', 'base', 'small', 'medium', 'large-v3-turbo-q5_0', 'large-v3-turbo']).default('base').catch(''),
+    speechEnginePath: z.string().default(''),
+    speechEnabled: z.boolean().default(true),
     statusBubbles: z.boolean(),
     musicBubbles: z.boolean(),
     musicAiEnabled: z.boolean().default(false),
@@ -217,6 +232,7 @@ export type LoadedSettings = {
   existed: boolean
   /** The file on disk used an older schema and should be rewritten. */
   upgraded?: boolean
+  missingPetFields?: string[]
 }
 
 export async function loadSettingsFile(path: string): Promise<LoadedSettings> {
@@ -234,6 +250,7 @@ export async function loadSettingsFile(path: string): Promise<LoadedSettings> {
       settings,
       existed: true,
       upgraded: modelUpgraded || JSON.stringify(parsed) !== JSON.stringify(settings),
+      missingPetFields: ['awen', 'ayue', 'xiaozhi'].flatMap(prefix => ['Name', 'Address', 'Prompt'].map(suffix => prefix + suffix)).filter(key => !Object.hasOwn(raw, key)),
     }
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'ENOENT')

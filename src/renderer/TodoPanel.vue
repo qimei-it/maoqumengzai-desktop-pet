@@ -3186,7 +3186,7 @@ watch(todoTags, (value) => {
   background: var(--color-fill-secondary);
   color: var(--color-ink);
 }
-.todo-editor-button.soft:hover {
+.todo-editor-button.soft:hover:not(:disabled) {
   background: var(--color-brand-soft);
 }
 .todo-editor-button.primary {

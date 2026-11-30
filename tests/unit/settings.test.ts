@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, test } from 'vitest'
@@ -7,6 +7,19 @@ import { builtinPetDefinitions } from '../../src/shared/pet-builtins'
 import { loadSettingsFile, saveSettingsFile } from '../../src/main/settings'
 
 describe('settings store', () => {
+  test('persists the applied voice model and clears an unknown model without losing preferences', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'mqmz-settings-voice-'))
+    const path = join(directory, 'settings.json')
+    try {
+      expect(defaultSettings.speechModel).toBe('')
+      await saveSettingsFile(path, { ...defaultSettings, speechModel: 'small', petName: '团子' })
+      expect((await loadSettingsFile(path)).settings.speechModel).toBe('small')
+      await writeFile(path, JSON.stringify({ ...defaultSettings, speechModel: 'unknown-model', petName: '团子' }))
+      const loaded = await loadSettingsFile(path)
+      expect(loaded.settings.speechModel).toBe('')
+      expect(loaded.settings.petName).toBe('团子')
+    } finally { await rm(directory, { recursive: true, force: true }) }
+  })
   test('preserves an older built-in pet rename and keeps it across pet switches', async () => {
     const directory = await mkdtemp(join(tmpdir(), 'mqmz-settings-pet-name-'))
     const path = join(directory, 'mqmz.settings.json')
@@ -37,9 +50,9 @@ describe('settings store', () => {
   })
 
   test('every built-in pet has a distinct preset prompt', () => {
-    expect(builtinPetDefinitions).toHaveLength(7)
-    expect(new Set(builtinPetDefinitions.map((item) => item.id)).size).toBe(7)
-    expect(new Set(builtinPetDefinitions.map((item) => item.presetPrompt)).size).toBe(7)
+    expect(builtinPetDefinitions).toHaveLength(10)
+    expect(new Set(builtinPetDefinitions.map((item) => item.id)).size).toBe(10)
+    expect(new Set(builtinPetDefinitions.map((item) => item.presetPrompt)).size).toBe(10)
     for (const item of builtinPetDefinitions) {
       expect(item.presetPrompt.length).toBeGreaterThan(20)
       expect(defaultSettings[item.promptKey]).toBe(item.presetPrompt)

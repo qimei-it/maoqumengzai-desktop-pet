@@ -31,7 +31,7 @@ button {
   color: var(--color-ink);
   transition: background 0.15s;
 }
-button:hover {
+button:hover:where(:not(:disabled):not([aria-disabled="true"])) {
   background: var(--color-brand-soft);
   border-color: var(--color-brand-highlight);
 }
@@ -48,7 +48,7 @@ button.primary {
   border-color: var(--accent);
   color: var(--color-on-brand);
 }
-button.primary:hover {
+button.primary:hover:where(:not(:disabled):not([aria-disabled="true"])) {
   background: var(--color-brand-ink);
 }
 .full {

@@ -105,6 +105,13 @@ const api: PrototypeApi = {
     ipcRenderer.invoke(channels.agentRevealSource, id),
   exportAgentDiagram: (kind, data) =>
     ipcRenderer.invoke(channels.agentDiagramExport, { kind, data }),
+  petVoiceSetup: (action, model) => ipcRenderer.invoke(channels.petVoiceSetup, { action, model }),
+  petVoice: (action, data) => ipcRenderer.invoke(channels.petVoice, { action, data }),
+  onPetVoiceToggle: (listener) => {
+    const handler = () => listener()
+    ipcRenderer.on(channels.petVoiceToggle, handler)
+    return () => ipcRenderer.removeListener(channels.petVoiceToggle, handler)
+  },
   transcribeAgentVoice: (data) =>
     ipcRenderer.invoke(channels.agentVoiceTranscribe, data),
   refreshAgentSkills: () =>
