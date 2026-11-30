@@ -33,7 +33,7 @@ export const themeLabels: Record<ThemeId, string> = {
 }
 
 export type Settings = {
-  version: 3
+  version: 4
   petId: string
   petName: string
   defaultPetName: string
@@ -88,7 +88,7 @@ export type Settings = {
 export type SettingsState = Omit<Settings, 'version'>
 
 export const defaultSettings: Settings = {
-  version: 3,
+  version: 4,
   petId: '',
   petName: '麻薯',
   defaultPetName: '麻薯',
@@ -103,7 +103,7 @@ export const defaultSettings: Settings = {
   bigfishName: '大肥鱼',
   bigfishAddress: '主人',
   bigfishPrompt: builtinPetById('6ae0ad73-3654-46ae-a5e7-ae709b93a6dc')!.presetPrompt,
-  hajimiName: '哈机米',
+  hajimiName: '哈基米',
   hajimiAddress: '主人',
   hajimiPrompt: builtinPetById('cd30ed72-c093-405e-a34d-1051bcc73d02')!.presetPrompt,
   longniangName: '龙娘',

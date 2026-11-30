@@ -54,13 +54,30 @@ describe('settings store', () => {
     await writeFile(path, JSON.stringify(legacy))
     const loaded = await loadSettingsFile(path)
     expect(loaded.upgraded).toBe(true)
-    expect(loaded.settings.version).toBe(3)
+    expect(loaded.settings.version).toBe(4)
     for (const item of builtinPetDefinitions)
       expect(loaded.settings[item.promptKey]).toBe(item.presetPrompt)
     await saveSettingsFile(path, { ...loaded.settings, defaultPetPrompt: '' })
     const reloaded = await loadSettingsFile(path)
     expect(reloaded.upgraded).toBe(false)
     expect(reloaded.settings.defaultPetPrompt).toBe('')
+  })
+
+  test('corrects the legacy built-in pet name once without overriding later edits', async () => {
+    const directory = await mkdtemp(join(tmpdir(), 'mqmz-settings-hajimi-name-'))
+    const path = join(directory, 'mqmz.settings.json')
+    await writeFile(
+      path,
+      JSON.stringify({ ...defaultSettings, version: 3, hajimiName: '哈机米' }),
+    )
+    const loaded = await loadSettingsFile(path)
+    expect(loaded.upgraded).toBe(true)
+    expect(loaded.settings.version).toBe(4)
+    expect(loaded.settings.hajimiName).toBe('哈基米')
+    await saveSettingsFile(path, { ...loaded.settings, hajimiName: '哈机米' })
+    const reloaded = await loadSettingsFile(path)
+    expect(reloaded.upgraded).toBe(false)
+    expect(reloaded.settings.hajimiName).toBe('哈机米')
   })
 
   test('round-trips a saved file atomically', async () => {
@@ -91,7 +108,7 @@ describe('settings store', () => {
       hoverWheelActions: ['agent', 'todo', 'water', 'settings'],
       fileWheelActions: ['stash', 'convert', 'eat', 'ask'],
     })
-    expect(JSON.parse(await readFile(path, 'utf8')).version).toBe(3)
+    expect(JSON.parse(await readFile(path, 'utf8')).version).toBe(4)
   })
 
   test('adds AI quota defaults to an older settings file', async () => {
@@ -128,7 +145,7 @@ describe('settings store', () => {
     )
     const loaded = await loadSettingsFile(path)
     expect(loaded.upgraded).toBe(true)
-    expect(loaded.settings.version).toBe(3)
+    expect(loaded.settings.version).toBe(4)
     expect(loaded.settings.aiImageModel).toBe('Doubao-Seedream-5.5')
     // A deliberate Seedream→MiniMax choice made later survives reloads.
     await saveSettingsFile(path, {

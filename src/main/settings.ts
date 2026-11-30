@@ -92,8 +92,10 @@ function matchesOrder<T extends string>(
   )
 }
 
+const legacyHajimiName = '哈机米'
+
 function migrateSettings(
-  value: Omit<Settings, 'version'> & { version: 1 | 2 | 3 },
+  value: Omit<Settings, 'version'> & { version: 1 | 2 | 3 | 4 },
 ): Settings {
   const previousHover = matchesOrder(value.hoverWheelActions, previousHoverActions)
   const previousFile = previousFileOrders.some((order) =>
@@ -103,9 +105,12 @@ function migrateSettings(
   const previousImage =
     value.version === 1 && value.aiImageModel === 'MiniMax-H3-Image'
   const initializeBuiltinPrompts = value.version < 3
+  const correctHajimiName =
+    value.version < 4 && value.hajimiName === legacyHajimiName
   return {
     ...value,
-    version: 3,
+    version: 4,
+    ...(correctHajimiName ? { hajimiName: defaultSettings.hajimiName } : {}),
     ...(previousHover
       ? { hoverWheelActions: [...defaultSettings.hoverWheelActions] }
       : {}),
@@ -134,7 +139,7 @@ const modelOfKind = (kind: AgentModelKind) =>
 
 const settingsSchema = z
   .object({
-    version: z.union([z.literal(1), z.literal(2), z.literal(3)]),
+    version: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
     petId: z.string().trim().max(80).default(''),
     petName: z.string().trim().min(1).max(20).default('麻薯'),
     defaultPetName: z.string().trim().min(1).max(20).default('麻薯'),
@@ -149,7 +154,7 @@ const settingsSchema = z
     bigfishName: z.string().trim().min(1).max(20).default('大肥鱼'),
     bigfishAddress: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars).default('主人'),
     bigfishPrompt: z.string().trim().refine(value => petPromptLength(value) <= maxPetPromptChars).default(defaultSettings.bigfishPrompt),
-    hajimiName: z.string().trim().min(1).max(20).default('哈机米'),
+    hajimiName: z.string().trim().min(1).max(20).default(defaultSettings.hajimiName),
     hajimiAddress: z.string().trim().min(1).refine(value => petAddressLength(value) <= maxPetAddressChars).default('主人'),
     hajimiPrompt: z.string().trim().refine(value => petPromptLength(value) <= maxPetPromptChars).default(defaultSettings.hajimiPrompt),
     longniangName: z.string().trim().min(1).max(20).default('龙娘'),

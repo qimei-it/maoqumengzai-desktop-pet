@@ -770,7 +770,7 @@ describe('agent runtime', () => {
   test('reads edited built-in identity and prompt on the next turn', async () => {
     const profile = {
       id: 'cd30ed72-c093-405e-a34d-1051bcc73d02',
-      name: '哈机米',
+      name: '哈基米',
       address: '主人',
       prompt: '初始预置提示词',
     }
@@ -784,12 +784,12 @@ describe('agent runtime', () => {
       },
     })
     await runtime.send('你好')
-    profile.name = '哈机米新名'
+    profile.name = '哈基米新名'
     profile.address = '姐姐'
     profile.prompt = '修改后的即时提示词'
     await runtime.send('再说一次')
     expect(systems[0]).toContain('初始预置提示词')
-    expect(systems[1]).toContain('哈机米新名')
+    expect(systems[1]).toContain('哈基米新名')
     expect(systems[1]).toContain('姐姐')
     expect(systems[1]).toContain('修改后的即时提示词')
     expect(systems[1]).not.toContain('初始预置提示词')

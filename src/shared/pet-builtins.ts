@@ -55,7 +55,7 @@ export const builtinPetDefinitions = [
     nameKey: 'hajimiName',
     addressKey: 'hajimiAddress',
     promptKey: 'hajimiPrompt',
-    defaultName: '哈机米',
+    defaultName: '哈基米',
     styleId: 'mqmz-retro-pixel',
     species: '卡通形象',
     description: '紫蓝长发、猫耳与星形装饰的卡通少女桌宠',

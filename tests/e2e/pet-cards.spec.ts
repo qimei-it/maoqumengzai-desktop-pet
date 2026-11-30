@@ -131,7 +131,7 @@ test('the profile page lists the built-in pet and every saved pet', async () => 
   await expect(cards.nth(1)).toContainText('焦糖')
   await expect(cards.nth(2)).toContainText('小克')
   await expect(cards.nth(3)).toContainText('大肥鱼')
-  await expect(cards.nth(4)).toContainText('哈机米')
+  await expect(cards.nth(4)).toContainText('哈基米')
   await expect(cards.nth(5)).toContainText('龙娘')
   await expect(cards.nth(6)).toContainText('小格')
   await expect(cards.nth(1).locator('.pet-card-days')).toHaveText('内置形象')
