@@ -15,8 +15,8 @@
 ## 当前证据
 
 - macOS arm64：1.0.13 DMG 已在本机构建并通过 `hdiutil verify`；编译含设计、图标与类型检查均通过。
-- Windows x64：仍由 GitHub Actions 在 Windows 上构建，本版安装包尚未产出，实机验证待补齐。
-- 本版 macOS DMG 大小与 SHA-256 见 [发布记录](RELEASES/V1.0.13.md)；Windows 资产待 CI 完成后核对。
+- Windows x64：1.0.13 NSIS 安装包由 GitHub Actions 在 Windows 上构建，原生二进制检查、打包与校验和通过。
+- 两个安装包的 GitHub Release 资产大小与 SHA-256 已核对，见 [发布记录](RELEASES/V1.0.13.md)；Windows 实机验证待补齐。
 - 尚未在 Windows 实机、macOS 13 或干净的离线系统中完成整套功能验收；macOS DMG 未进行 Developer ID 签名或公证。
 
 ## 构建与运行要求
