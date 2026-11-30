@@ -7,7 +7,7 @@ const css = await readFile(
 )
 const metadata = JSON.parse(
   await readFile(
-    new URL('../docs/design/source.json', import.meta.url),
+    new URL('../docs/DESIGN/SOURCE.json', import.meta.url),
     'utf8',
   ),
 )

@@ -33,7 +33,7 @@ npm run dev
 
 - 提交信息用单行：`feat: 新增…`、`fix: 修复…`、`docs: 补充…`，一次提交只表达一件事。
 - 窗口间距、圆角与字阶沿用 `src/renderer/styles/tokens.css` 里的设计 token；桌面端语义色在 `desktop-tokens.css` 覆盖。组件里写语义变量，不要写裸色值。
-- 图标使用 Lucide SVG 或 Firefox Emoji，来源写进 `docs/design/icon-system.md`；不要手绘近似路径或字符图标。
+- 图标使用 Lucide SVG 或 Firefox Emoji，来源写进 `docs/DESIGN/ICON-SYSTEM.md`；不要手绘近似路径或字符图标。
 - 界面上每行只表达一个信息：标题、标签、按钮下不再叠一行小字说明，解释放到 tooltip 或帮助页。
 - 文案只写动作与结果，不写“这里可以……”式描述。
 - 交互动效用弹簧或带轻微回弹的缓出曲线，并遵循 `prefers-reduced-motion`。

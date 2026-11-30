@@ -11,7 +11,7 @@
   <a href="https://mqmz.qimeistudio.com/"><b>官网与下载</b></a> ·
   <a href="CHANGELOG.md">更新记录</a> ·
   <a href="CONTRIBUTING.md">参与开发</a> ·
-  <a href="docs/technical-architecture.md">技术方案</a> ·
+  <a href="docs/ARCHITECTURE.md">技术架构</a> ·
   <a href="https://github.com/qimei-it/maoqumengzai-desktop-pet/issues">反馈问题</a>
 </p>
 
@@ -131,11 +131,11 @@ npm run update:manifest  # 生成 dist/latest.json；两个平台包齐全时才
 
 客户端读取 `https://mqmz.qimeistudio.com/latest.json`，比对版本后下载对应平台的安装包，校验 SHA-256，再打开安装程序并退出：macOS 上由你把它拖进「应用程序」，Windows 上运行安装向导。下次启动时如果版本已经更新，客户端会把下载好的安装包移进废纸篓；没装成则保留，下次再说。
 
-没有使用 Squirrel 式自动替换。清单生成见 `scripts/update-manifest.mjs`，发布步骤见 `docs/release/`。开发模式下（未打包）不检查更新。
+没有使用 Squirrel 式自动替换。清单生成见 `scripts/update-manifest.mjs`，发布信息见 [docs/RELEASES/](docs/RELEASES/)。开发模式下（未打包）不检查更新。
 
 ## 数据与隐私
 
-本地数据默认不上传，也没有遥测或崩溃上报。只有在你自己配置了第三方服务时，客户端才会直接连接对应服务。完整说明见 [隐私政策](docs/privacy-policy.md)。
+本地数据默认不上传，也没有遥测或崩溃上报。只有在你自己配置了第三方服务时，客户端才会直接连接对应服务。完整说明见 [隐私政策](docs/PRIVACY-POLICY.md)。
 
 本地数据位于 `~/Library/Application Support/mqmz-desktop`（macOS）或 `%LOCALAPPDATA%\mqmz-desktop`（Windows）。在「设置 → 数据」可以删除全部本地数据；卸载默认保留数据，Windows 卸载向导会询问是否一并删除，macOS 可在 DMG 中运行「卸载.command」按提示操作。
 
