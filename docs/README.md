@@ -16,7 +16,8 @@
 
 ## 发布
 
-- [RELEASES/V1.0.11.md](RELEASES/V1.0.11.md)：当前版本的安装包、校验值与验证结果。
+- [RELEASES/V1.0.12.md](RELEASES/V1.0.12.md)：当前版本的安装包、校验值与验证结果。
+- [RELEASES/V1.0.11.md](RELEASES/V1.0.11.md)：上一版本的安装包与验证结果。
 - 面向用户的完整变更记录见仓库根目录的 [CHANGELOG.md](../CHANGELOG.md)。
 
 ## 研究与评估

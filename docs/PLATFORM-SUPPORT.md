@@ -1,6 +1,6 @@
 # 平台支持
 
-更新日期：2026-11-30。适用版本：1.0.11。
+更新日期：2026-11-30。适用版本：1.0.12。
 
 ## 支持目标
 
@@ -14,9 +14,9 @@
 
 ## 当前证据
 
-- macOS arm64：1.0.11 DMG 已在本机构建，`hdiutil verify` 通过；打包应用已完成启动与内置宠物切换检查。
-- Windows x64：1.0.11 NSIS 安装包由 GitHub Actions 在 Windows 上构建，原生二进制检查、打包、校验和及资产上传通过。
-- 两个安装包均通过生产官网的版本化下载地址完成完整下载与 SHA-256 复核，见 [发布记录](RELEASES/V1.0.11.md)。
+- macOS arm64：1.0.12 DMG 已在本机构建并通过 `hdiutil verify`；开发构建已完成内置桌宠切换与名称检查。
+- Windows x64：1.0.12 NSIS 安装包由 GitHub Actions 在 Windows 上构建，原生二进制检查、打包、校验和及资产上传通过。
+- 两个安装包的 GitHub Release 资产大小与 SHA-256 已核对，见 [发布记录](RELEASES/V1.0.12.md)。
 - 尚未在 Windows 实机、macOS 13 或干净的离线系统中完成整套功能验收；macOS DMG 未进行 Developer ID 签名或公证。
 
 ## 构建与运行要求
