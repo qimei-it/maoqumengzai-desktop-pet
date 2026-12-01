@@ -39,7 +39,7 @@ test.beforeAll(async () => {
   )
   pet = windows.find((item) => item.title.includes('交互标记'))!.page
   settings = windows.find((item) => item.title.includes('设置'))!.page
-  agent = windows.find((item) => item.title.includes('智能体'))!.page
+  agent = windows.find((item) => item.page.url().includes('view=agent'))!.page
   panels = [
     '设置',
     '智能体',

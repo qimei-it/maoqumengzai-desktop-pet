@@ -158,5 +158,8 @@ output
 
 .DS_Store
 
+# Large model is fetched and hash-verified at package time.
+/resources/engines/whisper/models/
+
 # 内部协作规则，不对外发布
 /AGENTS.md

@@ -20,8 +20,23 @@ export function voiceWav(chunks: Float32Array[], sourceRate: number): Uint8Array
   return new Uint8Array(buffer)
 }
 
+/** Aligned 8-second previews with 2-second overlap; end grows until the next shift. */
+export function voicePreviewWindow(chunks: Float32Array[], rate: number): { chunks: Float32Array[]; start: number } {
+  const total = chunks.reduce((sum, chunk) => sum + chunk.length, 0)
+  const stride = rate * 6
+  const startSample = Math.max(0, Math.ceil((total - rate * 8) / stride)) * stride
+  let offset = 0
+  const selected: Float32Array[] = []
+  for (const chunk of chunks) {
+    const from = Math.max(0, startSample - offset)
+    if (from < chunk.length) selected.push(chunk.subarray(from))
+    offset += chunk.length
+  }
+  return { chunks: selected, start: Math.round(startSample / rate * 1000) }
+}
+
 export async function startVoiceRecorder(options: {
-  partial(data: Uint8Array): Promise<void>
+  partial(data: Uint8Array, windowStart: number): Promise<void>
   finish(data: Uint8Array): Promise<void>
   cancel(): Promise<void>
   error(error: unknown): void
@@ -67,10 +82,11 @@ export async function startVoiceRecorder(options: {
     duration += seconds
     const rms = Math.sqrt(samples.reduce((sum, value) => sum + value * value, 0) / samples.length)
     if (rms > 0.012) { speaking = true; silence = 0 } else silence += seconds
-    if ((speaking && silence > 1.5) || (!speaking && duration > 10)) { void stop(); return }
+    if ((speaking && silence > 2.5) || (!speaking && duration > 10)) { void stop(); return }
     if (speaking && duration >= nextPartial && !pending) {
       nextPartial = duration + 1.5
-      pending = options.partial(voiceWav(chunks, context.sampleRate)).catch(error => { options.error(error); void stop(true) }).finally(() => { pending = undefined })
+      const window = voicePreviewWindow(chunks, context.sampleRate)
+      pending = options.partial(voiceWav(window.chunks, context.sampleRate), window.start).catch(error => { options.error(error); void stop(true) }).finally(() => { pending = undefined })
     }
   }
   source.connect(processor); processor.connect(mute); mute.connect(context.destination)

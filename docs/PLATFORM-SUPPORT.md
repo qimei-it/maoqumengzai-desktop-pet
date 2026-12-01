@@ -41,6 +41,9 @@
 
 ## 本地语音识别验证（开发中）
 
+- 内置 base 模型：macOS arm64 的 Electron 定向测试覆盖首次启动自动复制并应用、卸载后重启保持卸载、已有模型选择保留；使用真实 base 权重校验。Windows x64 实机及最终安装包验证尚未运行。
+- 随包 whisper-cli 与本地模型目录（2026-12-01）：macOS arm64 使用项目内引擎与真实 base 权重完成中文转写，并通过模型目录选择、应用及语音任务定向 Electron 测试；Windows x64 已准备官方 CPU 引擎和运行库，但未在 Windows 实机验证，也未验证最终安装包。
+
 - macOS arm64：whisper.cpp 1.8.3 CPU / Accelerate 构建与多语言 base 模型已使用中文合成音频验证转写。模型 SHA-1 与官方清单一致；临时音频在调用结束后删除。
 - Electron 定向用例使用真实本地引擎、音频文件与受控智能体响应验证未分组/完全访问会话及面板不自动打开；这不代表真实供应商接口或真实麦克风通过验收。
 - Windows x64、macOS 13、实际麦克风、口音/噪声环境、真实供应商端到端任务执行尚待验证。引擎由用户选择本地程序，Windows 需要匹配的 x64 CLI 及依赖。
@@ -57,3 +60,5 @@
 - macOS arm64：`npx playwright test tests/e2e/voice-model-settings.spec.ts --workers=1 -g 'speech settings explain'`，1 项通过；本机 Electron 验证桌面入口移除、开机启动和气泡开关归入外观、开关交互与向上展开的说明、语音模型卡片。
 - macOS arm64：`npx playwright test tests/e2e/a11y.spec.ts --workers=1`，5 项通过。`npm run build`（含设计、图标与类型检查）、`npm run check:contrast` 通过。
 - 本次未运行真实供应商驱动的智能体工具调用、远端模型下载、更新下载与安装；这些结果不能由工具单元测试或构建代替。Windows x64 与其他架构未实机验证。未运行全量测试或打包。
+
+- 语音自定义快捷键（2026-12-01，macOS arm64）：`tests/e2e/voice-shortcut.spec.ts` 验证组合录入、系统注册成功、已有快捷键冲突时保留原值以及重启恢复。Windows x64 实机验证未运行；注册成功不代表与所有应用的局部快捷键无冲突。

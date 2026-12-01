@@ -191,6 +191,7 @@ export type ShellOutput = {
 }
 
 export type PanelTarget =
+  | 'agent'
   | 'todo'
   | 'mail'
   | 'shelf'

@@ -36,7 +36,7 @@ test('失效项目会话变灰不可打开，删除规则随目录状态变化',
   try {
     await waitForAppWindows(app)
     const windows = await Promise.all(app.windows().map(async (page) => ({ page, title: await page.title() })))
-    const agent = windows.find((item) => item.title.includes('智能体'))!.page
+    const agent = windows.find((item) => item.page.url().includes('view=agent'))!.page
     await agent.evaluate(() => window.mqmz!.command({ type: 'agent-config', apiKey: 'sk-agent-test' }))
     await agent.evaluate(() => window.mqmz!.command({ type: 'agent-open' }))
     await expect(agent.getByText('旧会话内容')).toBeVisible()

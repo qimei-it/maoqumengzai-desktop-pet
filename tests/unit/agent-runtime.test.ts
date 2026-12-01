@@ -106,6 +106,26 @@ function toolParts(runtime: ReturnType<typeof createAgentRuntime>) {
 }
 
 describe('agent runtime', () => {
+  test('explicit voice navigation opens the agent panel or its settings as requested', async () => {
+    const calls: string[] = []
+    const { runtime, streamCalls } = await makeRuntime([], calls)
+    for (const phrase of ['打开智能体', '打开智能体面板', '启动智能体', '启动智能体面板', '请帮我打开一下智能体面板。']) {
+      const result = await runtime.sendVoice(phrase)
+      expect(calls.at(-1)).toBe('panel:agent')
+      expect(result.messages.at(-1)?.parts).toEqual([{ type: 'text', text: '已打开智能体面板。' }])
+      expect(runtime.state().projectId).toBeNull()
+    }
+    for (const phrase of ['打开智能体设置面板', '打开智能体设置', '启动智能体配置']) {
+      const result = await runtime.sendVoice(phrase)
+      expect(calls.at(-1)).toBe('section:ai')
+      expect(result.messages.at(-1)?.parts).toEqual([{ type: 'text', text: '已打开智能体设置。' }])
+    }
+    expect(streamCalls).toHaveLength(0)
+    // A longer request remains with the agent instead of being swallowed as navigation.
+    await runtime.sendVoice('打开智能体并帮我整理待办')
+    expect(streamCalls.length).toBeGreaterThan(0)
+  })
+
   test('voice turns create an ungrouped full-access session and run writes without approval', async () => {
     const calls: string[] = []
     const { runtime } = await makeRuntime([

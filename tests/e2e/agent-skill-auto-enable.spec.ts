@@ -61,7 +61,7 @@ test.beforeAll(async () => {
       .windows()
       .map(async (page) => ({ page, title: await page.title() })),
   )
-  agent = pages.find((item) => item.title.includes('智能体'))!.page
+  agent = pages.find((item) => item.page.url().includes('view=agent'))!.page
   await agent.evaluate(() => window.mqmz!.command({ type: 'agent-open' }))
   await agent.getByLabel('DeepSeek API Key').fill('sk-auto-skill-test')
   await agent.getByRole('button', { name: '保存', exact: true }).click()

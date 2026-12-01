@@ -4,6 +4,7 @@ import { access, copyFile, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { waitForAppWindows } from './app-windows'
+import { builtinPetDefinitions } from '../../src/shared/pet-builtins'
 
 let application: ElectronApplication
 let pet: Page
@@ -126,7 +127,7 @@ test('the profile page lists the built-in pet and every saved pet', async () => 
     .find((page) => !page.isClosed() && page.url().includes('view=settings'))!
 
   const cards = settings.locator('.pet-card')
-  await expect(cards).toHaveCount(8)
+  await expect(cards).toHaveCount(builtinPetDefinitions.length + 1)
   await expect(cards.nth(0)).toContainText('麻薯')
   await expect(cards.nth(1)).toContainText('焦糖')
   await expect(cards.nth(2)).toContainText('小克')
@@ -135,10 +136,10 @@ test('the profile page lists the built-in pet and every saved pet', async () => 
   await expect(cards.nth(5)).toContainText('龙娘')
   await expect(cards.nth(6)).toContainText('小格')
   await expect(cards.nth(1).locator('.pet-card-days')).toHaveText('内置形象')
-  await expect(cards.nth(7)).toContainText('测试桌宠')
+  await expect(cards.nth(builtinPetDefinitions.length)).toContainText('测试桌宠')
   await expect(cards.nth(0).locator('.pet-card-days')).toHaveText('内置形象')
-  await expect(cards.nth(7).locator('.pet-card-days')).toHaveText(/^已陪伴 \d+ 天$/)
-  for (let index = 0; index < 7; index += 1)
+  await expect(cards.nth(builtinPetDefinitions.length).locator('.pet-card-days')).toHaveText(/^已陪伴 \d+ 天$/)
+  for (let index = 0; index < builtinPetDefinitions.length; index += 1)
     await expect(cards.nth(index).getByRole('button', { name: /^删除.*桌宠档案$/ })).toHaveCount(0)
   const layout = await settings.evaluate(() => {
     const grid = document.querySelector<HTMLElement>('.pet-grid')!
@@ -172,9 +173,9 @@ test('the profile page lists the built-in pet and every saved pet', async () => 
     const result = await window.mqmz!.snapshot()
     return result.ok ? result.value.pets : []
   })
-  expect(state).toHaveLength(8)
+  expect(state).toHaveLength(builtinPetDefinitions.length + 1)
   expect(state[0]).toMatchObject({ id: 'default', name: '麻薯', active: true })
-  expect(state[7]).toMatchObject({ id: petId, species: '鱼', active: false })
+  expect(state[builtinPetDefinitions.length]).toMatchObject({ id: petId, species: '鱼', active: false })
 })
 
 test('edit icon uses a theme background for pointer states and keeps keyboard focus visible', async () => {
@@ -248,11 +249,14 @@ test('the built-in rabbit can be selected and edited independently', async () =>
 })
 
 test('clicking a saved pet switches to it and back', async () => {
+  await pet.evaluate(() => window.mqmz!.command({ type: 'settings-open' }))
+  await pet.evaluate(() => window.mqmz!.command({ type: 'settings-section', section: 'profile' }))
+  settings = application.windows().find(page => !page.isClosed() && page.url().includes('view=settings'))!
   const cards = settings.locator('.pet-card')
   await cards.nth(0).locator('.pet-select').click()
   let result = await pet.evaluate(() => window.mqmz!.snapshot())
   expect(result.ok && result.value.profileOpen).toBe(false)
-  await cards.nth(7).locator('.pet-select').click()
+  await cards.nth(builtinPetDefinitions.length).locator('.pet-select').click()
   await expect
     .poll(async () => {
       const result = await pet.evaluate(() => window.mqmz!.snapshot())
@@ -265,16 +269,16 @@ test('clicking a saved pet switches to it and back', async () => {
   settings = application
     .windows()
     .find((page) => !page.isClosed() && page.url().includes('view=settings'))!
-  await expect(settings.locator('.pet-card').nth(7).locator('.pet-select')).toHaveAttribute(
+  await expect(settings.locator('.pet-card').nth(builtinPetDefinitions.length).locator('.pet-select')).toHaveAttribute(
     'aria-current',
     'true',
   )
-  await cards.nth(7).locator('.pet-select').click()
+  await cards.nth(builtinPetDefinitions.length).locator('.pet-select').click()
   result = await pet.evaluate(() => window.mqmz!.snapshot())
   expect(result.ok && result.value.profileOpen).toBe(false)
   await expect(settings.getByRole('alert')).toHaveCount(0)
   await expect(cards.nth(0).locator('.pet-card-days')).toHaveText('内置形象')
-  await expect(cards.nth(7).locator('.pet-card-days')).toHaveText(/^已陪伴 \d+ 天$/)
+  await expect(cards.nth(builtinPetDefinitions.length).locator('.pet-card-days')).toHaveText(/^已陪伴 \d+ 天$/)
 
   await cards.nth(0).locator('.pet-select').click()
   await expect
@@ -288,10 +292,13 @@ test('clicking a saved pet switches to it and back', async () => {
   result = await pet.evaluate(() => window.mqmz!.snapshot())
   expect(result.ok && result.value.profileOpen).toBe(false)
   await expect(cards.nth(0).locator('.pet-card-days')).toHaveText('内置形象')
-  await expect(cards.nth(7).locator('.pet-card-days')).toHaveText(/^已陪伴 \d+ 天$/)
+  await expect(cards.nth(builtinPetDefinitions.length).locator('.pet-card-days')).toHaveText(/^已陪伴 \d+ 天$/)
 })
 
 test('explicit edit opens either pet in one click and renamed cards stay in sync', async () => {
+  await pet.evaluate(() => window.mqmz!.command({ type: 'settings-open' }))
+  await pet.evaluate(() => window.mqmz!.command({ type: 'settings-section', section: 'profile' }))
+  settings = application.windows().find(page => !page.isClosed() && page.url().includes('view=settings'))!
   await settings.getByRole('button', { name: '编辑麻薯的桌宠档案', exact: true }).click()
   const profile = application.windows().find((page) => page.url().includes('view=profile'))!
   await expect(profile.getByLabel('桌宠名字')).toHaveValue('麻薯')
@@ -335,7 +342,7 @@ test('explicit edit opens either pet in one click and renamed cards stay in sync
   await expect(settings.getByRole('alert')).toHaveCount(0)
   await profile.getByLabel('桌宠名字').fill('小鱼')
   await profile.getByRole('button', { name: '保存名字', exact: true }).click()
-  await expect(settings.locator('.pet-card-name').nth(7)).toHaveText('小鱼')
+  await expect(settings.locator('.pet-card-name').nth(builtinPetDefinitions.length)).toHaveText('小鱼')
   const stored = JSON.parse(await readFile(join(data, 'pets', petId, 'pet.json'), 'utf8'))
   expect(stored.name).toBe('小鱼')
   await pet.evaluate(() => window.mqmz!.command({ type: 'pet-select', id: 'default' }))
@@ -559,19 +566,27 @@ test('the data cleanup removes old pet assets but keeps the active one', async (
   ).resolves.toBe(true)
   const result = await pet.evaluate(() => window.mqmz!.snapshot())
   expect(result.ok ? result.value.pets.map((item) => item.id) : []).toEqual([
-    'default',
-    'builtin-caramel',
-    '59fdbcf9-57dd-4859-8683-f33778162c60',
-    '6ae0ad73-3654-46ae-a5e7-ae709b93a6dc',
-    'cd30ed72-c093-405e-a34d-1051bcc73d02',
-    '5ae600a6-b143-4dd3-8715-971356960b3f',
-    'e730f813-34ff-4850-8b80-87ad4a2fe7b9',
-    petId,
+    ...builtinPetDefinitions.map(item => item.id), petId,
   ])
 })
 
 test('the built-in rabbit and its settings survive restart', async () => {
   await pet.evaluate(() => window.mqmz!.command({ type: 'pet-select', id: 'builtin-caramel' }))
+  await pet.evaluate(() => window.mqmz!.command({ type: 'profile-open' }))
+  const rabbitProfile = application.windows().find(page => page.url().includes('view=profile'))!
+  if (await rabbitProfile.getByLabel('桌宠名字').inputValue() !== '小焦糖') {
+    await rabbitProfile.getByLabel('桌宠名字').fill('小焦糖')
+    await rabbitProfile.getByRole('button', { name: '保存名字' }).click()
+  }
+  if (await rabbitProfile.getByLabel('TA 对你的称呼').inputValue() !== 'Sir') {
+    await rabbitProfile.getByLabel('TA 对你的称呼').selectOption('Sir')
+    await rabbitProfile.getByRole('button', { name: '保存称呼' }).click()
+  }
+  if (await rabbitProfile.getByLabel('桌宠提示词').inputValue() !== '温柔地陪伴') {
+    await rabbitProfile.getByRole('button', { name: '编辑提示词', exact: true }).click()
+    await rabbitProfile.getByLabel('桌宠提示词').fill('温柔地陪伴')
+    await rabbitProfile.getByRole('button', { name: '保存提示词' }).click()
+  }
   await expect.poll(async () => {
     const stored = JSON.parse(await readFile(join(data, 'mqmz.settings.json'), 'utf8'))
     return {

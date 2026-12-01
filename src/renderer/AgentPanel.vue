@@ -5058,7 +5058,8 @@ function statusLabel(status: string): string {
             role="menuitem"
             @click="toggleProjectPin(menuProject)"
           >
-            <Pin :size="14" :stroke-width="2" aria-hidden="true" />
+            <PinOff v-if="menuProject.pinned" :size="14" :stroke-width="2" aria-hidden="true" />
+            <Pin v-else :size="14" :stroke-width="2" aria-hidden="true" />
             {{ menuProject.pinned ? '取消置顶' : '置顶' }}
           </button>
           <button
@@ -5116,7 +5117,8 @@ function statusLabel(status: string): string {
             role="menuitem"
             @click="toggleSessionPin(menuSession)"
           >
-            <Pin :size="14" :stroke-width="2" aria-hidden="true" />
+            <PinOff v-if="menuSession.pinned" :size="14" :stroke-width="2" aria-hidden="true" />
+            <Pin v-else :size="14" :stroke-width="2" aria-hidden="true" />
             {{ menuSession.pinned ? '取消置顶' : '置顶' }}
           </button>
           <button

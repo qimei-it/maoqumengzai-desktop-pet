@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { waitForAppWindows } from './app-windows'
 import { localDayKey } from '../../src/shared/pet-stats'
+import { builtinPetDefinitions } from '../../src/shared/pet-builtins'
 
 let application: ElectronApplication
 let directory: string
@@ -82,7 +83,7 @@ test('the profile shows address while companion statistics remain available', as
   await settings.evaluate(() =>
     window.mqmz!.command({ type: 'settings-section', section: 'profile' }),
   )
-  await expect(settings.locator('.pet-card-days')).toHaveText(['内置形象', '内置形象'])
+  await expect(settings.locator('.pet-card-days')).toHaveText(builtinPetDefinitions.map(() => '内置形象'))
 })
 
 test('a poke is recorded locally once per second', async () => {

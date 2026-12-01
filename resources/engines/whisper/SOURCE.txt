@@ -1,0 +1,11 @@
+whisper.cpp 1.8.3 (MIT)
+Source: https://github.com/ggml-org/whisper.cpp/releases/tag/v1.8.3
+macOS arm64: built from the 1.8.3 source archive with BUILD_SHARED_LIBS=OFF,
+GGML_NATIVE=OFF, GGML_METAL=OFF, GGML_BLAS=ON, GGML_BLAS_VENDOR=Apple,
+CMAKE_OSX_DEPLOYMENT_TARGET=13.0, Release configuration.
+Source archive SHA-256: 870ba21409cdf66697dc4db15ebdb13bc67037d76c7cc63756c81471d8f1731a
+Windows x64: official whisper-bin-x64.zip from the same release.
+Archive SHA-256: d824b1e37599f882b396e73f1ee0bfd5d0529f700314c48311dcbd00b803321d
+Windows Microsoft Visual C++ runtime DLLs: version 14.44.35211, extracted from
+https://aka.ms/vs/17/release/vc_redist.x64.exe; Microsoft license terms apply.
+https://learn.microsoft.com/cpp/windows/redistributing-visual-cpp-files

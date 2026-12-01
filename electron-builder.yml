@@ -61,6 +61,10 @@ extraResources:
     to: engines/qpdf/SOURCE.txt
   - from: resources/engines/ffmpeg/SOURCE.txt
     to: engines/ffmpeg/SOURCE.txt
+  - from: resources/engines/whisper/SOURCE.txt
+    to: engines/whisper/SOURCE.txt
+  - from: resources/engines/whisper/models/ggml-base.bin
+    to: engines/whisper/models/ggml-base.bin
 mac:
   icon: build/icon.icns
   artifactName: mqmz-${version}-${arch}.${ext}
@@ -73,6 +77,8 @@ mac:
       to: engines/qpdf/darwin-arm64
     - from: resources/engines/ffmpeg/darwin-arm64
       to: engines/ffmpeg/darwin-arm64
+    - from: resources/engines/whisper/darwin-arm64
+      to: engines/whisper/darwin-arm64
   target:
     - target: dmg
       arch: [arm64]
@@ -106,6 +112,8 @@ win:
       to: engines/qpdf/win32-x64
     - from: resources/engines/ffmpeg/win32-x64
       to: engines/ffmpeg/win32-x64
+    - from: resources/engines/whisper/win32-x64
+      to: engines/whisper/win32-x64
   target:
     - target: nsis
       arch: [x64]

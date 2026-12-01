@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue'
+import { compactVoiceShortcut, defaultVoiceShortcut, displayVoiceShortcut, voiceShortcutFromEvent } from '../shared/voice-shortcut'
 import { voiceModels, type VoiceModelId } from '../shared/voice-models'
 import { Archive, AudioLines, Boxes, ClipboardList, CpuAi, Database, ExternalLink, Info, Mail, Palette, PawPrint, PenLine, Plus, SixteenthNotes, Trash } from '@lucide/vue'
 import {
@@ -99,21 +100,26 @@ const nav = [
 ] as const
 const speechModels = voiceModels
 const speechActionErrors = ref<Partial<Record<VoiceModelId, string>>>({})
+const localSpeechError = ref('')
 function speechModelState(id: VoiceModelId) {
   return props.state?.speech?.models.find(model => model.id === id)
 }
 function speechModelLabel(id: VoiceModelId): string {
   const status = speechModelState(id)?.status
-  if (status === 'ready') return props.state?.speech?.selectedModel === id ? '正在使用' : '可用'
+  if (status === 'ready') return props.state?.speech?.source !== 'local' && props.state?.speech?.selectedModel === id ? '正在使用' : '可用'
   if (status === 'downloading') return '下载中'
   if (status === 'checking') return '校验中'
   if (status === 'error') return '不可用'
   return '未安装'
 }
-async function setupSpeechModel(action: 'download' | 'remove' | 'local' | 'check' | 'apply', model: VoiceModelId) {
+async function setupSpeechModel(action: 'download' | 'cancel' | 'remove' | 'local' | 'check' | 'apply' | 'apply-local', model: VoiceModelId = 'base') {
   speechActionErrors.value[model] = ''
+  if (action === 'local' || action === 'apply-local') localSpeechError.value = ''
   const result = await window.mqmz?.petVoiceSetup(action, model)
-  if (result && !result.ok) speechActionErrors.value[model] = result.error
+  if (result && !result.ok) {
+    if (action === 'local' || action === 'apply-local') localSpeechError.value = result.error
+    else speechActionErrors.value[model] = result.error
+  }
 }
 const section = computed<SettingsSection>(
   () => props.state?.settingsSection ?? 'appearance',
@@ -870,7 +876,89 @@ async function saveAndTestKey(): Promise<void> {
 function close(): void {
   emit('command', { type: 'settings-close' })
 }
+const editingVoiceShortcut = ref(false)
+const voiceShortcutDraft = ref('')
+const voiceShortcutMessage = ref('')
+const voiceShortcutAvailable = ref(false)
+const checkingVoiceShortcut = ref(false)
+let voiceShortcutCheckSequence = 0
+const savingVoiceShortcut = ref(false)
+const shortcutInput = ref<HTMLInputElement | null>(null)
+watch(editingVoiceShortcut, active => {
+  if (!active) void window.mqmz?.setVoiceShortcutCapture(false)
+})
+watch(section, () => { editingVoiceShortcut.value = false })
+async function editVoiceShortcut(): Promise<void> {
+  editingVoiceShortcut.value = true
+  await window.mqmz?.setVoiceShortcutCapture(true)
+  voiceShortcutDraft.value = ''
+  voiceShortcutMessage.value = ''
+  voiceShortcutAvailable.value = false
+  checkingVoiceShortcut.value = false
+  voiceShortcutCheckSequence++
+  await nextTick()
+  shortcutInput.value?.focus()
+}
+async function checkVoiceShortcut(shortcut: string): Promise<void> {
+  const sequence = ++voiceShortcutCheckSequence
+  checkingVoiceShortcut.value = true
+  voiceShortcutAvailable.value = false
+  voiceShortcutMessage.value = ''
+  try {
+    const result = await window.mqmz?.checkVoiceShortcut(shortcut)
+    if (sequence !== voiceShortcutCheckSequence || !editingVoiceShortcut.value) return
+    if (!result?.ok) voiceShortcutMessage.value = result?.error ?? '快捷键检测失败。'
+    else voiceShortcutAvailable.value = true
+  } catch {
+    if (sequence === voiceShortcutCheckSequence) voiceShortcutMessage.value = '快捷键检测失败。'
+  } finally {
+    if (sequence === voiceShortcutCheckSequence) checkingVoiceShortcut.value = false
+  }
+}
+function captureVoiceShortcut(event: KeyboardEvent): void {
+  event.preventDefault()
+  event.stopPropagation()
+  if (event.key === 'Escape') { cancelVoiceShortcut(); return }
+  if (event.repeat || event.isComposing) return
+  const shortcut = voiceShortcutFromEvent(event)
+  if (shortcut) {
+    voiceShortcutDraft.value = shortcut
+    void checkVoiceShortcut(shortcut)
+  } else {
+    voiceShortcutCheckSequence++
+    voiceShortcutAvailable.value = false
+    checkingVoiceShortcut.value = false
+    const held = [event.metaKey && 'Command', event.ctrlKey && 'Control', event.altKey && 'Alt', event.shiftKey && 'Shift'].filter(Boolean)
+    const match = /^(?:Key([A-Z])|Digit([0-9])|(F(?:[1-9]|1[0-2])))$/.exec(event.code)
+    voiceShortcutDraft.value = [...held, ...(match ? [match[1] || match[2] || match[3]] : [])].join('+')
+    voiceShortcutMessage.value = !['Shift', 'Control', 'Alt', 'Meta'].includes(event.key) ? '请按住至少两个修饰键，再按字母、数字或 F1–F12。' : ''
+  }
+  void nextTick(() => {
+    shortcutInput.value?.setSelectionRange(0, 0)
+    if (shortcutInput.value) shortcutInput.value.scrollLeft = 0
+  })
+}
+function cancelVoiceShortcut(): void {
+  voiceShortcutCheckSequence++
+  editingVoiceShortcut.value = false
+  voiceShortcutAvailable.value = false
+  checkingVoiceShortcut.value = false
+  voiceShortcutMessage.value = ''
+}
+async function saveVoiceShortcut(shortcut = voiceShortcutDraft.value): Promise<void> {
+  if (!shortcut || savingVoiceShortcut.value) return
+  voiceShortcutMessage.value = ''
+  savingVoiceShortcut.value = true
+  try {
+    const result = await window.mqmz?.setVoiceShortcut(shortcut)
+    if (!result?.ok) { voiceShortcutMessage.value = result?.error ?? '快捷键保存失败。'; return }
+    editingVoiceShortcut.value = false
+  } catch {
+    voiceShortcutMessage.value = '快捷键保存失败。'
+  } finally { savingVoiceShortcut.value = false }
+}
 function onEscape(): void {
+  if (editingVoiceShortcut.value) { cancelVoiceShortcut(); return }
   if (props.state?.petCreate.open) return
   if (wheelEditor.value) {
     wheelEditor.value = null
@@ -1664,19 +1752,44 @@ function onEscape(): void {
                 <span class="settings-switch-thumb" />
               </button>
             </div>
-            <div class="settings-row">
-              <span class="settings-label-icon">
-                <span class="settings-label">快捷键</span>
+            <div class="settings-row voice-shortcut-row">
+              <span class="settings-label-icon voice-shortcut-label">
+                <span id="voice-shortcut-label" class="settings-label">快捷键</span>
                 <span class="settings-info" tabindex="0" aria-label="按下快捷键开始录音，再次按下结束；说话停顿后也会自动结束。">
                   <Info :size="14" :stroke-width="2" aria-hidden="true" />
                   <span class="settings-tooltip" role="tooltip">按下快捷键开始录音，再次按下结束；说话停顿后也会自动结束。</span>
                 </span>
+                <span v-if="voiceShortcutMessage" class="voice-shortcut-error" role="alert" :title="voiceShortcutMessage">{{ voiceShortcutMessage.includes('不可用') ? '快捷键不可用' : voiceShortcutMessage.includes('至少两个') ? '组合键无效' : voiceShortcutMessage.includes('检测失败') ? '检测失败' : '保存失败' }}</span>
+                <span v-else-if="editingVoiceShortcut && voiceShortcutAvailable" class="voice-shortcut-available" role="status">快捷键可用</span>
+                <span v-else-if="editingVoiceShortcut && checkingVoiceShortcut" class="settings-value" role="status">检测中</span>
               </span>
-              <span class="settings-value" :title="state?.speech?.shortcutRegistered === false ? '快捷键未能注册，可能已被其他应用或系统占用' : undefined">{{ state?.runtime.platform === 'darwin' ? 'Option (⌥) + Shift (⇧) + V' : 'Alt + Shift + V' }}{{ state?.speech?.shortcutRegistered === false ? '（注册失败）' : '' }}</span>
+              <span v-if="!editingVoiceShortcut" class="settings-inline voice-shortcut-actions">
+                <span class="settings-value" :title="state?.speech?.shortcutRegistered === false ? '快捷键未能注册，可能已被其他应用或系统占用' : undefined">{{ displayVoiceShortcut(settings.speechShortcut, state?.runtime.platform ?? '') }}{{ state?.speech?.shortcutRegistered === false ? '（注册失败）' : '' }}</span>
+                <button type="button" class="settings-button" :disabled="savingVoiceShortcut" @click="saveVoiceShortcut(defaultVoiceShortcut)">重置</button>
+                <button type="button" class="settings-button" :disabled="savingVoiceShortcut" @click="editVoiceShortcut">自定义</button>
+              </span>
+              <span v-else class="settings-inline voice-shortcut-actions">
+                <input id="voice-shortcut-input" ref="shortcutInput" class="settings-inline-input voice-shortcut-input" aria-label="按下快捷键" readonly :value="voiceShortcutDraft ? compactVoiceShortcut(voiceShortcutDraft, state?.runtime.platform ?? '') : ''" :title="voiceShortcutDraft ? displayVoiceShortcut(voiceShortcutDraft, state?.runtime.platform ?? '') : ''" placeholder="按住组合键" @keydown="captureVoiceShortcut" />
+                <button type="button" class="settings-button" :disabled="savingVoiceShortcut" @click="cancelVoiceShortcut">取消</button>
+                <button type="button" class="settings-button primary" :disabled="!voiceShortcutAvailable || checkingVoiceShortcut || savingVoiceShortcut" @click="saveVoiceShortcut()">保存</button>
+              </span>
             </div>
-            <h3 class="settings-group-title spaced">外置引擎</h3>
+            <div class="settings-group-head voice-models-head">
+              <h3 class="settings-group-title">可用模型</h3>
+              <button type="button" class="settings-button" :disabled="state?.speech?.phase !== 'idle'" @click="setupSpeechModel('local')">使用本地模型…</button>
+            </div>
+            <p v-if="localSpeechError" class="engine-error" role="alert">{{ localSpeechError }}</p>
             <div class="engine-cards">
-              <article v-for="model in speechModels" :key="model.id" class="engine-card" :class="{ installed: speechModelState(model.id)?.status === 'ready' }">
+              <article v-for="model in state?.speech?.localModels ?? []" :key="`local-${model.id}`" class="engine-card" :class="{ installed: model.status === 'ready' && state?.speech?.source === 'local' && state?.speech?.selectedModel === model.id }">
+                <div class="engine-card-head">
+                  <span class="engine-card-title">whisper.cpp {{ model.id }}（本地）</span>
+                  <span class="engine-status" :class="{ installed: model.status === 'ready' }">{{ model.status !== 'ready' ? '不可用' : state?.speech?.source === 'local' && state?.speech?.selectedModel === model.id ? '正在使用' : '可用' }}</span>
+                </div>
+                <div class="engine-card-footer">
+                  <button type="button" class="settings-button" :disabled="model.status !== 'ready' || (state?.speech?.source === 'local' && state?.speech?.selectedModel === model.id) || state?.speech?.phase !== 'idle'" @click="setupSpeechModel('apply-local', model.id)">应用</button>
+                </div>
+              </article>
+              <article v-for="model in speechModels" :key="model.id" class="engine-card" :class="{ installed: speechModelState(model.id)?.status === 'ready' && state?.speech?.source !== 'local' && state?.speech?.selectedModel === model.id }">
                 <div class="engine-card-head">
                   <span class="engine-card-title">
                     whisper.cpp {{ model.id }}
@@ -1685,15 +1798,18 @@ function onEscape(): void {
                 </div>
                 <p class="engine-card-desc">{{ model.description }}</p>
                 <p class="engine-card-line">模型大小 {{ model.size }}</p>
-                <div v-if="speechModelState(model.id)?.status === 'downloading'" class="engine-progress speech-download-progress" role="progressbar" :aria-label="`${model.id} 下载进度`" :aria-valuenow="speechModelState(model.id)?.progress ?? 0" aria-valuemin="0" aria-valuemax="100">
-                  <span :style="{ width: `${speechModelState(model.id)?.progress ?? 0}%` }" />
+                <div v-if="speechModelState(model.id)?.status === 'downloading'" class="speech-download">
+                  <div class="speech-download-percentage" aria-hidden="true">{{ speechModelState(model.id)?.progress ?? 0 }}%</div>
+                  <div class="engine-progress" role="progressbar" :aria-label="`${model.id} 下载进度`" :aria-valuenow="speechModelState(model.id)?.progress ?? 0" aria-valuemin="0" aria-valuemax="100">
+                    <span :style="{ width: `${speechModelState(model.id)?.progress ?? 0}%` }" />
+                  </div>
                 </div>
                 <div class="engine-card-footer">
                   <button v-if="speechModelState(model.id)?.status === 'ready'" type="button" class="settings-button danger" :disabled="state?.speech?.phase !== 'idle'" @click="setupSpeechModel('remove', model.id)">卸载</button>
-                  <button v-else type="button" class="settings-button primary" :disabled="['downloading', 'checking'].includes(speechModelState(model.id)?.status ?? '')" @click="setupSpeechModel('download', model.id)">{{ speechModelState(model.id)?.status === 'downloading' ? `下载中 ${speechModelState(model.id)?.progress ?? 0}%` : '下载' }}</button>
-                  <button type="button" class="settings-button" :disabled="state?.speech?.phase !== 'idle'" @click="setupSpeechModel('local', model.id)">使用本地程序…</button>
+                  <button v-else-if="speechModelState(model.id)?.status === 'downloading'" type="button" class="settings-button danger" @click="setupSpeechModel('cancel', model.id)">取消</button>
+                  <button v-else-if="speechModelState(model.id)?.status !== 'downloading'" type="button" class="settings-button primary" :disabled="speechModelState(model.id)?.status === 'checking'" @click="setupSpeechModel('download', model.id)">下载</button>
                   <button type="button" class="settings-button" :disabled="state?.speech?.phase !== 'idle' || ['downloading', 'checking'].includes(speechModelState(model.id)?.status ?? '')" @click="setupSpeechModel('check', model.id)">自动检测</button>
-                  <button type="button" class="settings-button" :disabled="speechModelState(model.id)?.status !== 'ready' || state?.speech?.selectedModel === model.id || state?.speech?.phase !== 'idle'" @click="setupSpeechModel('apply', model.id)">应用</button>
+                  <button type="button" class="settings-button" :disabled="speechModelState(model.id)?.status !== 'ready' || (state?.speech?.source !== 'local' && state?.speech?.selectedModel === model.id) || state?.speech?.phase !== 'idle'" @click="setupSpeechModel('apply', model.id)">应用</button>
                 </div>
                 <p v-if="speechActionErrors[model.id] || speechModelState(model.id)?.error" class="engine-error" role="alert">{{ speechActionErrors[model.id] || speechModelState(model.id)?.error }}</p>
               </article>
@@ -2835,6 +2951,9 @@ function onEscape(): void {
 .settings-group-head .settings-group-title {
   margin: 0;
 }
+.voice-models-head {
+  margin-bottom: 10px;
+}
 .settings-section-divider {
   padding-top: 16px;
   border-top: 1px solid var(--color-line);
@@ -2914,8 +3033,16 @@ function onEscape(): void {
   border-radius: 999px;
   background: var(--color-fill-secondary);
 }
-.speech-download-progress {
+.speech-download {
   margin-top: 12px;
+}
+.speech-download-percentage {
+  margin-bottom: 4px;
+  color: var(--color-muted);
+  font-size: var(--font-size-caption);
+  line-height: 1.4;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
 }
 .engine-progress span {
   display: block;
@@ -3411,6 +3538,12 @@ function onEscape(): void {
   font: inherit;
   font-size: var(--font-size-label);
 }
+.voice-shortcut-label { min-width: 0; white-space: nowrap; }
+.voice-shortcut-label .settings-label, .voice-shortcut-label .settings-info { flex: none; }
+.voice-shortcut-available { color: var(--color-success); font-size: var(--font-size-caption); white-space: nowrap; }
+.voice-shortcut-error { color: var(--color-danger); font-size: var(--font-size-caption); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.voice-shortcut-actions { flex: none; }
+.settings-inline-input.voice-shortcut-input { width: 170px; flex: none; margin-right: 0; }
 .settings-field input:focus {
   outline: none;
   border-color: var(--color-focus);

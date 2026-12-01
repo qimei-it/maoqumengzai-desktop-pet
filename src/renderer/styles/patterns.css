@@ -144,19 +144,42 @@ body[data-input='pointer'] .settings-button:focus-visible {
   margin-right: -8px;
   scrollbar-gutter: stable;
 }
-.panel-scroll::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+/* Limit the base rule to vertical scroll areas: a global WebKit base rule
+   would also replace the native horizontal scrollbar, even with only width set. */
+:is(
+  .panel-scroll, .file-list, .event-section ol, .profile-body, .pet-wizard-body,
+  .mail-account-list, .mail-messages, .mail-reader, .mail-move-menu,
+  .compose-body, .compose-content, .compose-attachments,
+  .todo-notes, .todo-tag-suggestions, .todo-move-menu,
+  .agent-side-scroll, .agent-messages, .agent-reasoning-text, .agent-tool-output,
+  .agent-approval-args, .agent-input, .agent-mention-menu, .agent-workspace-list,
+  .agent-model-menu, .agent-generation-menu, .agent-media-thumbs,
+  .agent-skills-page, .agent-skill-detail-content, .agent-modal, .agent-move-list
+)::-webkit-scrollbar {
+  width: 6px;
 }
-.panel-scroll::-webkit-scrollbar-track {
+::-webkit-scrollbar-track:vertical {
   background: transparent;
 }
-.panel-scroll::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb:vertical {
+  border-radius: 999px;
+  background: var(--color-line);
+}
+::-webkit-scrollbar-thumb:vertical:hover {
+  background: var(--color-muted);
+}
+.panel-scroll::-webkit-scrollbar:horizontal {
+  height: 8px;
+}
+.panel-scroll::-webkit-scrollbar-track:horizontal {
+  background: transparent;
+}
+.panel-scroll::-webkit-scrollbar-thumb:horizontal {
   border-radius: 999px;
   background: transparent;
 }
-.panel-scroll.is-scrolling::-webkit-scrollbar-thumb,
-.panel-scroll.is-scrolling::-webkit-scrollbar-thumb:hover {
+.panel-scroll.is-scrolling::-webkit-scrollbar-thumb:horizontal,
+.panel-scroll.is-scrolling::-webkit-scrollbar-thumb:horizontal:hover {
   background: var(--color-line);
 }
 .snooze-chip {

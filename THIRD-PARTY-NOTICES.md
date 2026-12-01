@@ -112,4 +112,4 @@ Supervisor-Skills（CC BY-NC-SA 4.0）与 academic-research-skills-codex（CC BY
 
 - whisper.cpp：MIT，https://github.com/ggml-org/whisper.cpp 。许可证见 `resources/licenses/whisper.cpp-MIT.txt`。
 - OpenAI Whisper 多语言模型：MIT，https://github.com/openai/whisper 。模型通过 https://huggingface.co/ggerganov/whisper.cpp 获取，许可证见 `resources/licenses/whisper-model-MIT.txt`。当前 base 文件 SHA-1：`465707469ff3a37a2b9b8d8f89f2f99de7299dac`。
-- 引擎和模型均不随安装包分发，用户按需配置到本地；支持的五个模型共用 whisper.cpp 识别引擎，分别下载和校验。
+- whisper.cpp 引擎和多语言 base 模型随安装包分发；其他模型可按需下载或从本地目录选择，分别校验。Windows 版本含 Microsoft Visual C++ 运行库，其来源见 `resources/engines/whisper/SOURCE.txt`，许可原文见 `resources/licenses/microsoft-visual-cpp-runtime.rtf`。

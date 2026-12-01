@@ -1082,7 +1082,7 @@ export function createTools(
       async run() { return { ok: true, text: json(await call(services.settings.speechStatus())) } },
     },
     {
-      name: 'speech_manage', description: '管理本地语音识别模型：download 下载，check 检测与校验，apply 应用已校验模型，remove 卸载，local 打开本地引擎选择器。下载异步进行，用 speech_status 查询结果；不能在录音期间切换或卸载。',
+      name: 'speech_manage', description: '管理本地语音识别模型：download 下载，check 检测与校验，apply 应用已校验的下载模型，remove 卸载，local 打开本地模型目录选择器。下载异步进行，用 speech_status 查询结果；不能在录音期间切换或卸载。',
       parameters: { type: 'object', properties: { action: { type: 'string', enum: ['download', 'check', 'apply', 'remove', 'local'] }, model: { type: 'string', enum: voiceModels.map(model => model.id) } }, required: ['action', 'model'], additionalProperties: false },
       plan: 'deny', build: 'ask', title: args => `语音模型：${args.action} ${args.model}`,
       async run(args) {
@@ -1109,7 +1109,7 @@ export function createTools(
       },
     },
     {
-      name: 'settings_open', description: '打开指定设置页面。外观包含主题、大小、轮盘、开机启动和状态提示气泡；speech 为语音识别，about 为版本与更新。',
+      name: 'settings_open', description: '打开指定设置页面。仅当用户明确要求智能体设置或配置时，才用 ai 打开智能体设置；打开智能体功能面板应使用 ui_open 的 agent。外观包含主题、大小、轮盘、开机启动和状态提示气泡；speech 为语音识别，about 为版本与更新。',
       parameters: { type: 'object', properties: { section: { type: 'string', enum: ['appearance', 'data', 'profile', 'clipboard', 'shelf', 'conversion', 'speech', 'mail', 'music', 'ai', 'about'] } }, required: ['section'], additionalProperties: false }, plan: 'allow', build: 'allow', title: args => `打开设置：${args.section}`,
       async run(args) {
         if (!['appearance', 'data', 'profile', 'clipboard', 'shelf', 'conversion', 'speech', 'mail', 'music', 'ai', 'about'].includes(String(args.section))) throw new Error('不支持的设置页面。')
@@ -1673,13 +1673,14 @@ export function createTools(
     {
       name: 'ui_open',
       description:
-        '打开应用内的功能面板，让用户看到结果。支持待办、邮件、置物架、设置、剪贴板、桌宠档案、专注、番茄时钟、喝水提醒、休息提醒。',
+        '打开应用内的功能面板，让用户看到结果。支持智能体、待办、邮件、置物架、设置、剪贴板、桌宠档案、专注、番茄时钟、喝水提醒、休息提醒。用户要求打开或启动智能体、智能体面板时使用 agent；明确要求智能体设置时使用 settings_open 的 ai。',
       parameters: {
         type: 'object',
         properties: {
           panel: {
             type: 'string',
             enum: [
+              'agent',
               'todo',
               'mail',
               'shelf',

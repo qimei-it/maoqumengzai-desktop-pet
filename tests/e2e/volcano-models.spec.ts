@@ -35,8 +35,8 @@ test('方舟 Key 模型列表过滤未接入型号并支持切换', async () => 
   try {
     await waitForAppWindows(application)
     const pages = await Promise.all(application.windows().map(async (page) => ({ page, title: await page.title() })))
-    const agent = pages.find((item) => item.title.includes('智能体'))!.page
-    const settings = pages.find((item) => item.title.includes('设置'))!.page
+    const agent = pages.find((item) => item.page.url().includes('view=agent'))!.page
+    const settings = pages.find((item) => item.page.url().includes('view=settings'))!.page
     const removed = ['deepseek-v4-pro-260425', 'doubao-seed-2-0-code-preview-260215', 'doubao-seed-2-0-pro-260215']
     const extra = [...removed, 'unrelated-model', 'doubao-seedream-5-5-261028', 'doubao-seedream-4-5-251128']
     await application.evaluate((_electron, ids) => {
@@ -66,7 +66,7 @@ test('方舟 Key 模型列表过滤未接入型号并支持切换', async () => 
     await expect(savedPreview.locator('option')).toHaveCount(14)
     for (const id of removed) await expect(savedPreview.locator(`option[value="${id}"]`)).toHaveCount(0)
     await agent.evaluate(() => window.mqmz!.command({ type: 'agent-config', apiKey: 'sk-agent-test' }))
-    const select = settings.getByLabel('默认对话模型')
+    const select = settings.getByLabel('默认推理模型')
     await expect(select.locator('optgroup[label="DeepSeek"] option[value="deepseek-v4-pro"]')).toHaveCount(1)
     for (const id of removed) await expect(select.locator(`option[value="${id}"]`)).toHaveCount(0)
     for (const [id, label] of requested) {

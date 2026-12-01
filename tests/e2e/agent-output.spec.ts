@@ -128,8 +128,8 @@ test.beforeAll(async () => {
       .windows()
       .map(async (page) => ({ page, title: await page.title() })),
   )
-  agent = pages.find((item) => item.title.includes('智能体'))!.page
-  settings = pages.find((item) => item.title.includes('设置'))!.page
+  agent = pages.find((item) => item.page.url().includes('view=agent'))!.page
+  settings = pages.find((item) => item.page.url().includes('view=settings'))!.page
   agent.on('pageerror', (error) => errors.push(error.message))
 })
 
@@ -270,7 +270,7 @@ test('agent renders Mermaid, copies output, exports the chat, and follows scroll
     window.mqmz!.command({ type: 'settings-section', section: 'ai' }),
   )
   await expect(settings.getByText('附件保存目录', { exact: true })).toBeVisible()
-  await expect(settings.locator('.settings-path')).toHaveText(saveDirectory)
+  await expect(settings.locator('.settings-path')).toHaveAttribute('title', saveDirectory)
   expect(errors).toEqual([])
 })
 

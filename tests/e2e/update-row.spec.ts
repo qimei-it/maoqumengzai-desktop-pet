@@ -40,7 +40,7 @@ test.beforeAll(async () => {
   lab = windows.find((item) => item.title.includes('验证台'))!.page
   pet = windows.find((item) => item.title.includes('交互标记'))!.page
   settings = windows.find((item) => item.title.includes('设置'))!.page
-  agent = windows.find((item) => item.title.includes('智能体'))!.page
+  agent = windows.find((item) => item.page.url().includes('view=agent'))!.page
 })
 
 test.afterAll(async () => {

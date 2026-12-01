@@ -1,3 +1,4 @@
+import { defaultVoiceShortcut, normalizeVoiceShortcut } from '../shared/voice-shortcut'
 import { readFile, rename, writeFile } from 'node:fs/promises'
 import { z } from 'zod'
 import { maxPetAddressChars, petAddressLength } from '../shared/pet-address'
@@ -178,8 +179,11 @@ const settingsSchema = z
     theme: z.enum(themeIds),
     scale: z.union(petScales.map((value) => z.literal(value))),
     launchAtLogin: z.boolean(),
-    speechModel: z.enum(['', 'base', 'small', 'medium', 'large-v3-turbo-q5_0', 'large-v3-turbo']).default('base').catch(''),
+    speechModel: z.enum(['', 'base', 'small', 'medium', 'large-v3-turbo-q5_0', 'large-v3-turbo']).default('').catch(''),
     speechEnginePath: z.string().default(''),
+    speechLocalDirectory: z.string().default(''),
+    speechSource: z.enum(['managed', 'local']).default('managed'),
+    speechShortcut: z.string().transform(value => normalizeVoiceShortcut(value) ?? defaultVoiceShortcut).default(defaultVoiceShortcut),
     speechEnabled: z.boolean().default(true),
     statusBubbles: z.boolean(),
     musicBubbles: z.boolean(),

@@ -1534,7 +1534,7 @@ async function togglePetVoice(): Promise<void> {
   try {
     unwrap(await api.petVoice("start"));
     voiceRecorder = await startVoiceRecorder({
-      partial: async data => { unwrap(await api.petVoice("partial", data)); },
+      partial: async (data, windowStart) => { unwrap(await api.petVoice("partial", data, windowStart)); },
       finish: async data => { voiceRecorder = undefined; unwrap(await api.petVoice("finish", data)); },
       cancel: async () => { voiceRecorder = undefined; await api.petVoice("cancel"); },
       error: cause => { void report(cause); },

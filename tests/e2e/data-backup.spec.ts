@@ -71,7 +71,7 @@ test('automatic and manual backups restore the local data', async () => {
   )
   await expect(settings.getByText('自动备份', { exact: true })).toBeVisible()
   await expect(
-    settings.getByRole('button', { name: '导出…', exact: true }),
+    settings.getByRole('button', { name: '导出', exact: true }),
   ).toBeVisible()
 
   // The daily snapshot runs right after startup with no previous backup.
@@ -103,7 +103,7 @@ test('automatic and manual backups restore the local data', async () => {
     ;(dialog as unknown as { showMessageBox: unknown }).showMessageBox =
       async () => ({ response: 1, checkboxChecked: false })
   }, exportPath)
-  await settings.getByRole('button', { name: '导出…', exact: true }).click()
+  await settings.getByRole('button', { name: '导出', exact: true }).click()
   await expect
     .poll(async () => (await stat(exportPath).catch(() => null))?.size ?? 0, {
       timeout: 30_000,
@@ -125,7 +125,7 @@ test('automatic and manual backups restore the local data', async () => {
       (await snapshot()).focus.todos.some((todo) => todo.text === '恢复前待办'),
     )
     .toBe(true)
-  await settings.getByRole('button', { name: '选择备份…' }).click()
+  await settings.getByRole('button', { name: '导入', exact: true }).click()
   await settings.getByRole('button', { name: '恢复', exact: true }).first().click()
   await expect
     .poll(() => existsSync(join(dataDirectory, 'pending-restore', 'payload')), {

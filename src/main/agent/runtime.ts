@@ -510,6 +510,7 @@ function systemPrompt(
     '你可以调用工具处理待办、置物架文件、邮件、音乐、设置、语音识别模型、应用更新、应用面板、联网搜索、shell 与技能管理。语音设置问题先用 speech_status 查询真实状态和模型介绍；应用更新问题先用 update_status 查询。模型下载与应用切换分开操作，下载后用状态确认校验完成，再应用。通过 settings_open 打开设置；开机启动和状态提示气泡位于外观页。',
     '工具调用会直接改到真实应用状态；不要声称完成了没有调用工具的事情。',
     '工具失败时如实说明原因，不要编造结果。',
+    '用户要求打开或启动智能体（面板）时，使用 ui_open 的 agent；明确要求智能体设置或配置时，使用 settings_open 的 ai，不要混淆。',
     '用户给出本地路径要求安装技能时，直接用 skill_install_local，不要先用 shell 查看目录。',
     '任务明显需要某个未启用的技能时，先用 skill_list 搜索；找到后调用 skill_set_enabled 启用（会请求批准），不要直接放弃。',
     '技能标注需要外部依赖时，先说明缺什么；用户批准后可以帮忙安装或配置，再启用技能。',
@@ -3075,6 +3076,23 @@ export function createAgentRuntime(deps: AgentRuntimeDeps): AgentRuntime {
       if (!session) throw new Error('无法创建语音会话。')
       voiceSessionId = session.id
       try {
+        // Exact navigation requests should not depend on the model guessing a panel.
+        const navigation = prompt.trim().replace(/[，。！？!?,、\s]/g, '')
+        const match = /^(?:(?:请|麻烦)(?:你)?|帮我|给我|请帮我|帮我把)?(?:打开|启动)(?:一下|下)?(?:我的|这个)?智能体(?:(设置|配置)(?:面板|页面)?|(面板|窗口|界面))?(?:一下|下)?$/.exec(navigation)
+        if (match) {
+          const result = match[1] ? await deps.services.settings.openSection('ai') : await deps.services.panel.open('agent')
+          const response = result.ok ? (match[1] ? '已打开智能体设置。' : '已打开智能体面板。') : `打开失败：${result.error}`
+          const value = prompt.trim()
+          session.title = sessionTitle(value)
+          pushUi(session, { id: randomUUID(), role: 'user', parts: [{ type: 'text', text: value }] })
+          pushUi(session, { id: randomUUID(), role: 'assistant', parts: [{ type: 'text', text: response }] })
+          pushHistory(session, { role: 'user', content: value })
+          pushHistory(session, { role: 'assistant', content: response })
+          session.updatedAt = now()
+          persist()
+          emit()
+          return { sessionId: session.id, messages: session.ui.slice(), ...(!result.ok ? { error: result.error } : {}) }
+        }
         await this.send(prompt)
         return {
           sessionId: session.id,

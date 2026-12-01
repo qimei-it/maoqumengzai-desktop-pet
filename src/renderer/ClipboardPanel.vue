@@ -3,6 +3,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import {
   ClipboardList,
   Pin,
+  PinOff,
   Search,
   Settings,
   SquareX,
@@ -192,7 +193,14 @@ function close(): void {
                 :title="entry.pinned ? '取消固定' : '固定记录'"
                 @click="pin(entry.id, !entry.pinned)"
               >
+                <PinOff
+                  v-if="entry.pinned"
+                  :size="14"
+                  :stroke-width="2"
+                  aria-hidden="true"
+                />
                 <Pin
+                  v-else
                   :size="14"
                   :stroke-width="2"
                   aria-hidden="true"

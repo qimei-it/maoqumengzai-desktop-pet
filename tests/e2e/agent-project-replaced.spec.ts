@@ -16,7 +16,7 @@ test('原项目目录被替换后可创建新项目并保留旧项目', async ()
   try {
     await waitForAppWindows(app)
     const windows = await Promise.all(app.windows().map(async (page) => ({ page, title: await page.title() })))
-    const agent = windows.find((item) => item.title.includes('智能体'))!.page
+    const agent = windows.find((item) => item.page.url().includes('view=agent'))!.page
     await agent.evaluate(() => window.mqmz!.command({ type: 'agent-config', apiKey: 'sk-agent-test' }))
     await agent.evaluate(() => window.mqmz!.command({ type: 'agent-open' }))
     const created = await agent.evaluate((path) => window.mqmz!.command({ type: 'agent-project-create', name: '旧项目', workspace: path }), workspace)
@@ -41,7 +41,7 @@ test('原项目目录被替换后可创建新项目并保留旧项目', async ()
     app = await electron.launch({ args: [resolve('.')], env })
     await waitForAppWindows(app)
     const restarted = await Promise.all(app.windows().map(async (page) => ({ page, title: await page.title() })))
-    const reopened = restarted.find((item) => item.title.includes('智能体'))!.page
+    const reopened = restarted.find((item) => item.page.url().includes('view=agent'))!.page
     const snapshot = await reopened.evaluate(() => window.mqmz!.snapshot())
     expect(snapshot.ok).toBe(true)
     if (!snapshot.ok) throw new Error(snapshot.error)

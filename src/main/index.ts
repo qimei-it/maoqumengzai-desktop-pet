@@ -1,6 +1,9 @@
+import { VoicePreview } from '../shared/voice-preview'
+import { displayVoiceShortcut, normalizeVoiceShortcut } from '../shared/voice-shortcut'
 import { voiceModels as voiceModelCatalog, type VoiceModelId } from '../shared/voice-models'
 import { simplifyVoiceText } from '../shared/voice-text'
 import { VoiceModelStore } from './voice-model-store'
+import { scanLocalVoiceModels, type LocalVoiceModel } from './voice-local-models'
 import { transcribeWhisper } from './voice-whisper'
 import {
   app,
@@ -950,50 +953,77 @@ let renameBusy = false
 let lyricsWidth = 240
 let bubbleWindow: BrowserWindow | undefined
 let toastWindow: BrowserWindow | undefined
+const voicePreview = new VoicePreview()
 let voicePhase: 'idle' | 'listening' | 'processing' = 'idle'
+let voiceProcessingNotice: string | undefined
 let voiceShortcutRegistered = false
+let voiceShortcutCapture = false
+let voiceShortcutSaving = false
 let voiceTranscribing = false
 let voiceModelManaging = false
 let voiceEpoch = 0
 const voiceModels = new VoiceModelStore(join(dataRoot, 'engines', 'whisper', 'models'), () => broadcast(), (input, init) => session.fromPartition('mqmz-voice-model-download', { cache: false }).fetch(input as string, init))
-function voiceModelPath(): string { return voiceModels.path(settings.speechModel || 'base') }
-const voiceExecutable = join(dataRoot, 'engines', 'whisper', `${process.platform}-${process.arch}`, process.platform === 'win32' ? 'whisper-cli.exe' : 'whisper-cli')
-async function manageVoiceModel(action: 'download' | 'local' | 'check' | 'remove' | 'apply', model: VoiceModelId): Promise<void> {
-  if (action !== 'download') {
+let localVoiceModels: LocalVoiceModel[] = []
+function voiceModelPath(): string { return settings.speechSource === 'local' ? localVoiceModels.find(item => item.id === settings.speechModel)?.path || '' : voiceModels.path(settings.speechModel || 'base') }
+const voiceExecutable = join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'), 'engines', 'whisper', `${process.platform}-${process.arch}`, process.platform === 'win32' ? 'whisper-cli.exe' : 'whisper-cli')
+const bundledVoiceBase = app.isPackaged
+  ? join(process.resourcesPath, 'engines', 'whisper', 'models', 'ggml-base.bin')
+  : process.env.MQMZ_BUNDLED_BASE_TEST_PATH || ''
+async function manageVoiceModel(action: 'download' | 'cancel' | 'local' | 'check' | 'remove' | 'apply' | 'apply-local', model: VoiceModelId): Promise<void> {
+  if (action !== 'download' && action !== 'cancel') {
     if (voiceModelManaging || voicePhase !== 'idle' || voiceTranscribing) throw new Error('语音任务结束后再管理模型。')
     voiceModelManaging = true
   }
   try {
     if (action === 'download') {
-      if (settings.speechModel === model && !voiceModels.ready(model)) await updateSettings({ speechModel: '' })
+      if (settings.speechSource === 'managed' && settings.speechModel === model && !voiceModels.ready(model)) await updateSettings({ speechModel: '' })
       void voiceModels.download(model).catch(error => voiceNotice(error instanceof Error ? error.message : '模型正在处理中。'))
+    } else if (action === 'cancel') {
+      voiceModels.cancelDownload(model)
     } else if (action === 'local') {
-      if (voicePhase !== 'idle') throw new Error('语音任务结束后再切换引擎。')
-      const result = await dialog.showOpenDialog(settingsWindow ?? pet, { title: '选择 whisper-cli 程序', properties: ['openFile'] })
-      if (!result.canceled && result.filePaths[0]) await updateSettings({ speechEnginePath: result.filePaths[0] })
+      const result = await dialog.showOpenDialog(settingsWindow ?? pet, { title: '选择语音识别模型目录', properties: ['openDirectory'] })
+      if (!result.canceled && result.filePaths[0]) {
+        const found = await scanLocalVoiceModels(result.filePaths[0])
+        if (!found.length) throw new Error('未找到支持且校验通过的模型。')
+        await updateSettings({ speechLocalDirectory: result.filePaths[0], ...(settings.speechSource === 'local' ? { speechModel: '', speechSource: 'managed' as const } : {}) })
+        localVoiceModels = found
+      }
     } else {
       if (voicePhase !== 'idle' || voiceTranscribing) throw new Error('语音任务结束后再管理模型。')
       if (action === 'check') {
         await voiceModels.check(model)
-        if (settings.speechModel === model && !voiceModels.ready(model)) await updateSettings({ speechModel: '' })
+        if (settings.speechSource === 'managed' && settings.speechModel === model && !voiceModels.ready(model)) await updateSettings({ speechModel: '' })
       }
       if (action === 'remove') {
         await voiceModels.remove(model)
-        if (settings.speechModel === model) await updateSettings({ speechModel: '' })
+        if (settings.speechSource === 'managed' && settings.speechModel === model) await updateSettings({ speechModel: '' })
       }
       if (action === 'apply') {
         // Recheck before switching; an external deletion must not enable a broken model.
         await voiceModels.check(model)
         if (!voiceModels.ready(model)) throw new Error('请先下载并校验该模型。')
-        await updateSettings({ speechModel: model })
+        await updateSettings({ speechModel: model, speechSource: 'managed' })
+      }
+      if (action === 'apply-local') {
+        const found = await scanLocalVoiceModels(settings.speechLocalDirectory)
+        localVoiceModels = found
+        if (!found.some(item => item.id === model)) throw new Error('本地模型不存在或校验失败。')
+        await updateSettings({ speechModel: model, speechSource: 'local' })
       }
     }
   } finally {
-    if (action !== 'download') voiceModelManaging = false
+    if (action !== 'download' && action !== 'cancel') voiceModelManaging = false
     broadcast()
   }
 }
-function voiceReady(): boolean { return existsSync(settings.speechEnginePath || voiceExecutable) && Boolean(settings.speechModel && voiceModels.ready(settings.speechModel)) }
+function registerVoiceShortcut(shortcut: string): boolean {
+  try {
+    return globalShortcut.register(shortcut, () => {
+      if (settings.speechEnabled && !(voiceShortcutCapture && settingsWindow?.isFocused()) && pet && !pet.isDestroyed()) pet.webContents.send(channels.petVoiceToggle)
+    })
+  } catch { return false }
+}
+function voiceReady(): boolean { return existsSync(settings.speechEnginePath || voiceExecutable) && Boolean(settings.speechModel && (settings.speechSource === 'local' ? existsSync(voiceModelPath()) : voiceModels.ready(settings.speechModel))) }
 function voiceNotice(text: string, persistent = false): void {
   toastText = text
   toastParts = undefined
@@ -1006,17 +1036,24 @@ function voiceNotice(text: string, persistent = false): void {
 }
 async function runVoiceTask(text: string): Promise<void> {
   voicePhase = 'processing'
-  // Start work before showing the short acknowledgement; no display timer gates execution.
+  // Start work immediately; the processing notice stays until the result replaces it.
   const task = agent.sendVoice(text)
-  voiceNotice(`${activePetProfile().address || settings.defaultPetAddress}，我正在处理...`)
+  voiceProcessingNotice = `${activePetProfile().address || settings.defaultPetAddress}，我正在处理...`
+  voiceNotice(voiceProcessingNotice, true)
   broadcast()
   try {
     const result = await task
     const answer = result.messages.filter(message => message.role === 'assistant').at(-1)?.parts
       .filter(part => part.type === 'text').map(part => part.text).join(' ') || ''
     const compact = simplifyVoiceText(answer).replace(/```[\s\S]*?```/g, '（代码见会话）').replace(/!?(\[([^\]]+)\])\([^)]*\)/g, '$2').replace(/[#*_`>]/g, '').replace(/\s+/g, ' ').trim()
+    voiceProcessingNotice = undefined
+    hideMailAlert()
     voiceNotice(result.error ? `这次未完成：${result.error.slice(0, 80)}` : compact ? compact.slice(0, 100) + (compact.length > 100 ? '…' : '') : '任务已结束，请到智能体会话查看结果。')
-  } catch (error) { voiceNotice(error instanceof Error ? error.message : '语音任务执行失败。') }
+  } catch (error) {
+    voiceProcessingNotice = undefined
+    hideMailAlert()
+    voiceNotice(error instanceof Error ? error.message : '语音任务执行失败。')
+  }
   finally { voicePhase = 'idle'; broadcast() }
 }
 let toastText: string | undefined
@@ -1279,7 +1316,7 @@ const services = createServices({
   music: () => music,
   lyrics: () => lyrics,
   controlMusic: (action) => controlMusic(action),
-  speechStatus: () => ({ enabled: settings.speechEnabled, enginePath: settings.speechEnginePath || voiceExecutable, shortcut: process.platform === 'darwin' ? 'Option+Shift+V' : 'Alt+Shift+V', shortcutBehavior: '按一次开始，再按一次结束；停顿后自动结束', phase: voicePhase, ready: voiceReady(), shortcutRegistered: voiceShortcutRegistered, selectedModel: settings.speechModel, models: voiceModels.state(), catalog: voiceModelCatalog }),
+  speechStatus: () => ({ enabled: settings.speechEnabled, enginePath: settings.speechEnginePath || voiceExecutable, shortcut: displayVoiceShortcut(settings.speechShortcut, process.platform), shortcutBehavior: '按一次开始，再按一次结束；停顿后自动结束', phase: voicePhase, ready: voiceReady(), shortcutRegistered: voiceShortcutRegistered, selectedModel: settings.speechModel, source: settings.speechSource, models: voiceModels.state(), localModels: localVoiceModels.map(({ path: _path, ...item }) => item), catalog: voiceModelCatalog }),
   speechManage: manageVoiceModel,
   updateStatus: () => ({ enabled: updatesEnabled(), currentVersion: app.getVersion(), ...updateSnapshot() }),
   updateManage: async action => {
@@ -1365,6 +1402,9 @@ const services = createServices({
   breakSnooze: (kind, minutes) => snoozeBreak(kind, minutes),
   openPanel: (panel) => {
     switch (panel) {
+      case 'agent':
+        openAgentPanel()
+        break
       case 'todo':
         openTodo()
         break
@@ -1804,7 +1844,7 @@ function snapshot(): Snapshot {
     maskReady: !!mask,
     screenPermission: permission(),
     shortcutRegistered,
-    speech: { phase: voicePhase, ready: voiceReady(), shortcutRegistered: voiceShortcutRegistered, selectedModel: settings.speechModel, models: voiceModels.state() },
+    speech: { phase: voicePhase, ready: voiceReady(), shortcutRegistered: voiceShortcutRegistered, selectedModel: settings.speechModel, source: settings.speechSource, models: voiceModels.state(), localModels: localVoiceModels.map(({ path: _path, ...item }) => ({ ...item, status: existsSync(_path) ? item.status : 'missing' })) },
     files: [...files.values()].map(
       ({ id, name, size, modifiedAt, kind, shortcut, status }) => ({
         id,
@@ -4550,6 +4590,9 @@ function settingsState(): SettingsState {
   return {
     speechModel: settings.speechModel,
     speechEnginePath: settings.speechEnginePath,
+    speechLocalDirectory: settings.speechLocalDirectory,
+    speechSource: settings.speechSource,
+    speechShortcut: settings.speechShortcut,
     speechEnabled: settings.speechEnabled,
     petId: settings.petId,
     petName: settings.petName,
@@ -9060,6 +9103,10 @@ function hideToast(): void {
   toastHovered = false
   // A reminder that expires unclicked must not jump the panel open later.
   clearTodoFocus()
+  if (voicePhase === 'processing' && voiceProcessingNotice) {
+    voiceNotice(voiceProcessingNotice, true)
+    return
+  }
   if (!toastText) return
   toastText = undefined
   toastParts = undefined
@@ -11669,17 +11716,50 @@ function setupIpc(): void {
     showToast(`已保存 ${basename(saved.filePath)}`)
     return saved.filePath
   })
+  handle(channels.petVoiceShortcutCheck, 'either', async (event, payload) => {
+    if (!settingsWindow || event.sender !== settingsWindow.webContents) throw new Error('请在设置面板修改快捷键。')
+    const shortcut = normalizeVoiceShortcut(z.string().max(80).parse(payload))
+    if (!shortcut) throw new Error('请按住至少两个修饰键，再按字母、数字或 F1–F12。')
+    if (voiceShortcutSaving) throw new Error('正在保存快捷键，请稍候。')
+    if (shortcut === settings.speechShortcut && voiceShortcutRegistered) return
+    if (globalShortcut.isRegistered(shortcut)) throw new Error('快捷键不可用，可能已被系统或其他应用占用。')
+    let registered = false
+    try { registered = globalShortcut.register(shortcut, () => {}) } catch { /* Invalid or unsupported accelerator. */ }
+    if (!registered) throw new Error('快捷键不可用，可能已被系统或其他应用占用。')
+    globalShortcut.unregister(shortcut)
+  })
+  handle(channels.petVoiceShortcutCapture, 'either', async (event, payload) => {
+    if (!settingsWindow || event.sender !== settingsWindow.webContents) throw new Error('请在设置面板修改快捷键。')
+    voiceShortcutCapture = z.boolean().parse(payload)
+  })
+  handle(channels.petVoiceShortcut, 'either', async (event, payload) => {
+    if (!settingsWindow || event.sender !== settingsWindow.webContents) throw new Error('请在设置面板修改快捷键。')
+    const shortcut = normalizeVoiceShortcut(z.string().max(80).parse(payload))
+    if (!shortcut) throw new Error('请按住至少两个修饰键，再按字母、数字或 F1–F12。')
+    if (voiceShortcutSaving) throw new Error('正在保存快捷键，请稍候。')
+    const previous = settings.speechShortcut
+    if (shortcut === previous && voiceShortcutRegistered) return
+    voiceShortcutSaving = true
+    try {
+      if (!registerVoiceShortcut(shortcut)) throw new Error('快捷键不可用，可能已被系统或其他应用占用。')
+      try { await updateSettings({ speechShortcut: shortcut }) }
+      catch (error) { globalShortcut.unregister(shortcut); throw error }
+      if (previous !== shortcut && voiceShortcutRegistered) globalShortcut.unregister(previous)
+      voiceShortcutRegistered = true
+      broadcast()
+    } finally { voiceShortcutSaving = false }
+  })
   handle(channels.petVoiceSetup, 'either', async (event, payload) => {
     if (!settingsWindow || event.sender !== settingsWindow.webContents) throw new Error('请在设置面板配置引擎。')
     const { action, model = 'base' } = z.object({
-      action: z.enum(['download', 'local', 'check', 'remove', 'apply']),
+      action: z.enum(['download', 'cancel', 'local', 'check', 'remove', 'apply', 'apply-local']),
       model: z.enum(['base', 'small', 'medium', 'large-v3-turbo-q5_0', 'large-v3-turbo']).optional(),
     }).strict().parse(payload)
     await manageVoiceModel(action, model)
   })
   handle(channels.petVoice, 'either', async (event, payload) => {
     if (event.sender !== pet.webContents) throw new Error('仅桌宠可以发起语音任务。')
-    const input = z.object({ action: z.enum(['start', 'partial', 'finish', 'cancel']), data: z.instanceof(Uint8Array).optional() }).strict().parse(payload)
+    const input = z.object({ action: z.enum(['start', 'partial', 'finish', 'cancel']), data: z.instanceof(Uint8Array).optional(), windowStart: z.number().int().min(0).max(60_000).optional() }).strict().parse(payload)
     if (input.action === 'cancel') {
       if (voicePhase === 'listening') { voiceEpoch++; voicePhase = 'idle'; hideToast(); broadcast() }
       return ''
@@ -11689,7 +11769,7 @@ function setupIpc(): void {
       if (voicePhase !== 'idle' || voiceTranscribing || voiceModelManaging || agent.state().busy) throw new Error('正在处理任务，请稍候。')
       if (!voiceReady()) throw new Error('请先配置 whisper.cpp 引擎并应用可用模型。')
       if (!agent.state().configured) throw new Error('请先配置智能体 API Key。')
-      voiceEpoch++; voicePhase = 'listening'
+      voiceEpoch++; voicePreview.reset(); voicePhase = 'listening'
       voiceNotice(`${activePetProfile().address || settings.defaultPetAddress}，你说，我在听...`, true)
       broadcast(); return ''
     }
@@ -11701,7 +11781,7 @@ function setupIpc(): void {
     try {
       const text = await transcribeWhisper(settings.speechEnginePath || voiceExecutable, voiceModelPath(), input.data, settings.speechModel || 'base')
       if (epoch !== voiceEpoch || voicePhase !== 'listening') return ''
-      if (input.action === 'partial') voiceNotice(text, true)
+      if (input.action === 'partial') voiceNotice(voicePreview.update(input.windowStart ?? 0, text), true)
       else { void runVoiceTask(text) }
       return text
     } catch (error) {
@@ -14745,10 +14825,8 @@ async function createWindows(): Promise<void> {
     ]),
   )
   tray.on('click', showPocket)
-  voiceShortcutRegistered = globalShortcut.register('Alt+Shift+V', () => {
-    if (settings.speechEnabled) pet.webContents.send(channels.petVoiceToggle)
-  })
-  if (!voiceShortcutRegistered) addEvent('语音快捷键 Alt+Shift+V 注册失败，可能已被占用。')
+  voiceShortcutRegistered = registerVoiceShortcut(settings.speechShortcut)
+  if (!voiceShortcutRegistered) addEvent('语音快捷键注册失败，可能已被占用。')
   shortcutRegistered = globalShortcut.register(
     'CommandOrControl+Shift+M',
     () => {
@@ -14920,6 +14998,12 @@ else {
       if (restored) backupRestoreResult = restored
       const loadedSettings = await loadSettingsFile(settingsPath)
       settings = loadedSettings.settings
+      // First installs select the packaged model; existing user choices remain intact.
+      if (!loadedSettings.existed && existsSync(bundledVoiceBase)) {
+        settings.speechModel = 'base'
+        settings.speechSource = 'managed'
+        await saveSettingsFile(settingsPath, settings)
+      }
       const missingPetFields = new Set(loadedSettings.missingPetFields ?? [])
       for (const item of builtinPetDefinitions) {
         if (![item.nameKey, item.addressKey, item.promptKey].some(key => missingPetFields.has(key))) continue
@@ -15126,7 +15210,11 @@ else {
         }
       })
       await createWindows()
-      void voiceModels.initialize().catch(error => addEvent(error instanceof Error ? error.message : '语音模型检测失败。'))
+      void voiceModels.initialize().then(async () => {
+        if (settings.speechModel === 'base' && settings.speechSource === 'managed' && !voiceModels.ready('base') && existsSync(bundledVoiceBase))
+          await voiceModels.installBundledBase(bundledVoiceBase)
+      }).catch(error => addEvent(error instanceof Error ? error.message : '语音模型检测失败。'))
+      if (settings.speechLocalDirectory) void scanLocalVoiceModels(settings.speechLocalDirectory).then(found => { localVoiceModels = found; broadcast() }).catch(() => { localVoiceModels = []; broadcast() })
       initUpdater(broadcast, showToast, unsavedScopes, notifyUpdateAvailable)
       scheduleAiQuotaRefresh()
       setTimeout(() => {

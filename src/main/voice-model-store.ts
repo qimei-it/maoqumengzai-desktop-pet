@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { createReadStream } from 'node:fs'
-import { lstat, mkdir, open, rename, rm, stat } from 'node:fs/promises'
+import { constants, createReadStream } from 'node:fs'
+import { copyFile, link, lstat, mkdir, open, rename, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { voiceModel, voiceModels, voiceModelUrl, type VoiceModelId, type VoiceModelState } from '../shared/voice-models'
 
@@ -40,6 +40,30 @@ export class VoiceModelStore {
     }
     await Promise.all(voiceModels.map(model => this.check(model.id)))
   }
+  /** Copy the bundled model only when the managed model is missing. */
+  async installBundledBase(source: string): Promise<void> {
+    this.lock('base')
+    const part = join(this.directory('base'), 'bundled.part')
+    try {
+      if (this.states.get('base')?.status !== 'missing') return
+      this.update('base', { status: 'checking', error: undefined })
+      await mkdir(this.directory('base'), { recursive: true })
+      if ((await lstat(this.directory('base'))).isSymbolicLink()) throw new Error('模型目录不能是符号链接。')
+      await verifyVoiceModel(source, 'base')
+      await rm(part, { force: true })
+      await copyFile(source, part, constants.COPYFILE_EXCL)
+      await verifyVoiceModel(part, 'base')
+      // A hard link publishes only if the destination still does not exist.
+      await link(part, this.path('base'))
+      const info = await stat(this.path('base'))
+      this.update('base', { status: 'ready', progress: 100, downloadedBytes: info.size })
+    } catch (error) {
+      this.update('base', { status: 'error', progress: 0, error: error instanceof Error ? error.message : '内置模型准备失败。' })
+    } finally {
+      await rm(part, { force: true }).catch(() => {})
+      this.operations.delete('base')
+    }
+  }
   async check(id: VoiceModelId): Promise<void> {
     this.lock(id)
     this.update(id, { status: 'checking', error: undefined })
@@ -59,6 +83,7 @@ export class VoiceModelStore {
     this.downloads.set(id, controller)
     this.update(id, { status: 'downloading', progress: 0, downloadedBytes: 0, error: undefined })
     const part = join(this.directory(id), 'download.part')
+    let installed = false
     try {
       await mkdir(this.directory(id), { recursive: true })
       if ((await lstat(this.directory(id))).isSymbolicLink()) throw new Error('模型目录不能是符号链接。')
@@ -95,11 +120,19 @@ export class VoiceModelStore {
       controller.signal.throwIfAborted()
       if (hash.digest('hex') !== voiceModel(id)!.sha1) throw new Error('下载文件校验失败，请重试。')
       await rm(this.path(id), { force: true })
+      controller.signal.throwIfAborted()
       await rename(part, this.path(id))
+      installed = true
+      controller.signal.throwIfAborted()
       this.update(id, { status: 'ready', progress: 100, downloadedBytes: bytes })
     } catch (error) {
       await rm(part, { force: true }).catch(() => {})
-      this.update(id, { status: 'error', progress: 0, error: error instanceof Error && error.message !== 'fetch failed' ? error.message : '模型下载连接失败，请检查网络后重试。' })
+      if (controller.signal.aborted) {
+        if (installed) await rm(this.path(id), { force: true }).catch(() => {})
+        this.update(id, { status: 'missing', progress: 0, downloadedBytes: 0, error: undefined })
+      } else {
+        this.update(id, { status: 'error', progress: 0, error: error instanceof Error && error.message !== 'fetch failed' ? error.message : '模型下载连接失败，请检查网络后重试。' })
+      }
     } finally { this.downloads.delete(id); this.operations.delete(id) }
   }
   async remove(id: VoiceModelId): Promise<void> {
@@ -109,5 +142,6 @@ export class VoiceModelStore {
       this.update(id, { status: 'missing', progress: 0, downloadedBytes: 0, error: undefined })
     } finally { this.operations.delete(id) }
   }
+  cancelDownload(id: VoiceModelId): void { this.assertId(id); this.downloads.get(id)?.abort() }
   cancelDownloads(): void { for (const controller of this.downloads.values()) controller.abort() }
 }

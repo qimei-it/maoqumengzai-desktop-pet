@@ -36,7 +36,7 @@ test.beforeAll(async () => {
       .windows()
       .map(async (page) => ({ page, title: await page.title() })),
   )
-  agent = pages.find((item) => item.title.includes('智能体'))!.page
+  agent = pages.find((item) => item.page.url().includes('view=agent'))!.page
 })
 
 test.afterAll(async () => {

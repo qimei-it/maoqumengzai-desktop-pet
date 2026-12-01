@@ -88,6 +88,9 @@ export const channels = {
   agentSourceDirectory: 'mqmz:agent:source-directory',
   agentRevealSource: 'mqmz:agent:reveal-source',
   agentDiagramExport: 'mqmz:agent:diagram-export',
+  petVoiceShortcutCheck: 'mqmz:pet:voice-shortcut-check',
+  petVoiceShortcutCapture: 'mqmz:pet:voice-shortcut-capture',
+  petVoiceShortcut: 'mqmz:pet:voice-shortcut',
   petVoiceSetup: 'mqmz:pet:voice-setup',
   petVoice: 'mqmz:pet:voice',
   petVoiceToggle: 'mqmz:pet:voice-toggle',
@@ -594,7 +597,7 @@ export type Snapshot = {
   mailAlert?: MailAlert
   aiOpen: boolean
   ai: AiState
-  speech?: { phase: 'idle' | 'listening' | 'processing'; ready: boolean; shortcutRegistered: boolean; selectedModel: VoiceModelId | ''; models: VoiceModelState[] }
+  speech?: { phase: 'idle' | 'listening' | 'processing'; ready: boolean; shortcutRegistered: boolean; selectedModel: VoiceModelId | ''; source: 'managed' | 'local'; models: VoiceModelState[]; localModels: VoiceModelState[] }
   agent: AgentState
   agentDraftAttachments: AgentAttachmentPick[]
   agentAttachmentProgress?: AgentAttachmentProgress
@@ -1067,8 +1070,11 @@ export interface PrototypeApi {
     kind: 'svg' | 'png',
     data: string,
   ): Promise<Result<string | null>>
-  petVoiceSetup(action: 'download' | 'local' | 'check' | 'remove' | 'apply', model?: VoiceModelId): Promise<Result<void>>
-  petVoice(action: 'start' | 'partial' | 'finish' | 'cancel', data?: Uint8Array): Promise<Result<string>>
+  checkVoiceShortcut(shortcut: string): Promise<Result<void>>
+  setVoiceShortcutCapture(active: boolean): Promise<Result<void>>
+  setVoiceShortcut(shortcut: string): Promise<Result<void>>
+  petVoiceSetup(action: 'download' | 'cancel' | 'local' | 'check' | 'remove' | 'apply' | 'apply-local', model?: VoiceModelId): Promise<Result<void>>
+  petVoice(action: 'start' | 'partial' | 'finish' | 'cancel', data?: Uint8Array, windowStart?: number): Promise<Result<string>>
   onPetVoiceToggle(listener: () => void): () => void
   transcribeAgentVoice(data: Uint8Array): Promise<Result<string>>
   refreshAgentSkills(): Promise<Result<AgentSkillView[]>>

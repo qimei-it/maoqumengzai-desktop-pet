@@ -1,3 +1,4 @@
+import { defaultVoiceShortcut } from './voice-shortcut'
 import type { VoiceModelId } from './voice-models'
 /** User-facing settings shared by the main process and the settings panel. */
 
@@ -72,6 +73,9 @@ export type Settings = {
   launchAtLogin: boolean
   speechModel: VoiceModelId | ''
   speechEnginePath: string
+  speechLocalDirectory: string
+  speechSource: 'managed' | 'local'
+  speechShortcut: string
   speechEnabled: boolean
   statusBubbles: boolean
   musicBubbles: boolean
@@ -133,6 +137,9 @@ export const defaultSettings: Settings = {
   launchAtLogin: false,
   speechModel: '',
   speechEnginePath: '',
+  speechLocalDirectory: '',
+  speechSource: 'managed',
+  speechShortcut: defaultVoiceShortcut,
   speechEnabled: true,
   statusBubbles: true,
   musicBubbles: true,

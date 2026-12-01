@@ -39,12 +39,13 @@ describe('agent tool registry', () => {
     await tools.speech_manage.run({ action: 'apply', model: 'small' }, ctx)
     await tools.update_manage.run({ action: 'check' }, ctx)
     await tools.settings_open.run({ section: 'speech' }, ctx)
+    await tools.ui_open.run({ panel: 'agent' }, ctx)
     await tools.settings_update.run({ speechEnabled: false }, ctx)
-    expect(calls).toEqual(['speech:apply:small', 'update:check', 'section:speech', 'settings:{"speechEnabled":false}'])
+    expect(calls).toEqual(['speech:apply:small', 'update:check', 'section:speech', 'panel:agent', 'settings:{"speechEnabled":false}'])
     await expect(tools.speech_manage.run({ action: 'apply', model: 'bad' }, ctx)).rejects.toThrow()
     await expect(tools.update_manage.run({ action: 'bad' }, ctx)).rejects.toThrow()
     await expect(tools.settings_open.run({ section: 'desktop' }, ctx)).rejects.toThrow()
-    expect(calls).toHaveLength(4)
+    expect(calls).toHaveLength(5)
   })
 
   test('every tool has a name, description and object schema', () => {

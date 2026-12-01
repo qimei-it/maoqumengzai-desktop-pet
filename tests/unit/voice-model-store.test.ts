@@ -49,9 +49,10 @@ describe('voice model storage', () => {
     await expect(store.check('base')).rejects.toThrow('正在处理中')
     // Let the request attach its abort handler after directory creation.
     await new Promise(resolve => setTimeout(resolve, 30))
-    store.cancelDownloads()
+    store.cancelDownload('base')
     await pending
-    expect(store.state()[0].status).toBe('error')
+    expect(store.state()[0].status).toBe('missing')
+    expect(store.state()[0].error).toBeUndefined()
     await expect(access(join(store.directory('base'), 'download.part'))).rejects.toThrow()
   })
   test('uninstall removes only the selected model directory', async () => {
@@ -72,6 +73,24 @@ describe('voice model storage', () => {
     await store.check('base')
     expect(store.ready('base')).toBe(false)
     expect(store.state().find(model => model.id === 'base')?.error).toContain('校验失败')
+  })
+  test('rejects an invalid bundled model without publishing it', async () => {
+    const directory = await root()
+    const source = join(directory, 'bad-bundle')
+    await writeFile(source, 'invalid')
+    const store = new VoiceModelStore(join(directory, 'models'), () => {})
+    await store.installBundledBase(source)
+    expect(store.state().find(model => model.id === 'base')?.status).toBe('error')
+    await expect(access(store.path('base'))).rejects.toThrow()
+    await expect(access(join(store.directory('base'), 'bundled.part'))).rejects.toThrow()
+  })
+  test.skipIf(!process.env.MQMZ_WHISPER_TEST_MODEL)('installs verified bundled base without changing the original', async () => {
+    const directory = await root()
+    const store = new VoiceModelStore(directory, () => {})
+    await store.installBundledBase(process.env.MQMZ_WHISPER_TEST_MODEL!)
+    expect(store.ready('base')).toBe(true)
+    await store.remove('base')
+    await expect(access(process.env.MQMZ_WHISPER_TEST_MODEL!)).resolves.toBeUndefined()
   })
   test.skipIf(!process.env.MQMZ_WHISPER_TEST_MODEL)('downloads verified base bytes, publishes progress, and detects external deletion', async () => {
     const directory = await root()

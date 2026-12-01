@@ -457,6 +457,7 @@ export function createServices(ctx: ServiceContext): Services {
       open: (target) =>
         guard(() => {
           const allowed: PanelTarget[] = [
+            'agent',
             'todo',
             'mail',
             'shelf',

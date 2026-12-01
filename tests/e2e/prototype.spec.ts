@@ -105,7 +105,7 @@ test.beforeAll(async () => {
   lab = windows.find((item) => item.title.includes("验证台"))!.page;
   pet = windows.find((item) => item.title.includes("交互标记"))!.page;
   pocket = windows.find((item) => item.title.includes("文件置物架"))!.page;
-  ask = windows.find((item) => item.title.includes("智能体"))!.page;
+  ask = windows.find((item) => item.page.url().includes("view=agent"))!.page;
   convert = windows.find((item) => item.title.includes("文件转换"))!.page;
   archive = windows.find((item) => item.title.includes("打包归档"))!.page;
   rename = windows.find((item) => item.title.includes("批量重命名"))!.page;
@@ -645,7 +645,7 @@ test("settings panel updates theme, scale, and bubbles", async () => {
     })
     .toContain("缓存已清理");
   await settings
-    .locator(".settings-row", { hasText: "回收区" })
+    .locator(".settings-row", { hasText: "丢掉的文件" })
     .getByRole("button", { name: "清空", exact: true })
     .click();
   await expect
